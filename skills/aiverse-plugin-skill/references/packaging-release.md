@@ -1,0 +1,179 @@
+# 构建、打包与发布
+
+## 一、构建运行时
+
+宿主按 `runtime.entry` 加载入口，进程里只有 Node 内置模块 + 声明过的依赖。入口必须是单文件可加载的 JS（ESM 或 CJS 均可，宿主按扩展名与 `"type"` 解析）。用 esbuild 打成单文件最简单：
+
+```bash
+npx esbuild src/index.ts --bundle --platform=node --format=esm \
+  --target=node20 --outfile=dist/main.js
+```
+
+用 Vite 构建页面（多页）：
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import { resolve } from "node:path";
+
+export default defineConfig({
+  root: "src/pages",
+  base: "./",
+  build: {
+    outDir: resolve(__dirname, "dist/pages"),
+    emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        panel: resolve(__dirname, "src/pages/panel.html"),
+        settings: resolve(__dirname, "src/pages/settings.html")
+      }
+    }
+  }
+});
+```
+
+```bash
+npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/main.js
+```
+
+要点：
+
+- 页面 `base` 用 `./`，否则打出的 `/assets/xxx.js` 在虚拟域下 404。
+- 页面里引用宿主 UI 资产写绝对路径 `/__aicode/*`，不要打进自己的 bundle。
+- 不要打包 `node_modules` 到 zip；原生依赖（如 sqlite、sharp）要么换成纯 JS 方案，要么确认目标容器架构并随包携带编译产物。
+- `runtime.type: "command"` 时入口是可执行命令，记得 `chmod +x` 并在 zip 中保留执行位。
+
+## 二、开发者侧载
+
+### 路径与开关（源码为准）
+
+- 侧载目录是**固定路径**：容器里看是 `~/.aiverse/plugin-dev/`，宿主侧是 `filesDir/aiverse/plugin-dev`（由 PRoot 把 `filesDir/aiverse` 绑定到容器 `~/.aiverse`）。`~/.aicode/plugin-dev` 是旧名，已废弃。
+- 宿主**不会自动创建**这个目录。目录不存在时「开发中」页只有空态（「开发目录里还没有插件」），列表为空。
+- 开关叫「开发者侧载」，默认**关闭**，持久化在 DataStore `plugin_dev_settings` 的 `developer_sideload`。
+- 开关在**插件页顶栏右上角的 ⚙（设置）**里，和右上角「＋」导入按钮在同一排；打开后弹出的是插件设置面板（索引来源、镜像、更新提醒、开发者侧载、开发目录）。
+- 关闭时插件页只有「已安装」「商店」两个标签，**「开发中」标签根本不存在**；打开开关后才会出现第三个标签，顺序是 已安装 → 开发中 → 商店，同时开始扫描目录并挂文件监听。
+
+### 给 AI 的判定顺序
+
+1. 先看 `~/.aiverse/plugin-dev` 是否存在（`ls -d ~/.aiverse/plugin-dev` 或列 `~/.aiverse/`）。
+2. **目录不存在，或插件页没有「开发中」标签** → 不要自己猜路径、也不要改用 `~/.aicode/plugin-dev`；直接提示用户：
+   > 打开 设置 → 插件 → 右上角 ⚙ 设置，打开「开发者侧载」开关；然后在终端执行 `mkdir -p ~/.aiverse/plugin-dev/<项目目录>`（或把项目放到这个目录）。
+3. 目录已在但没有项目 → 把项目目录放进去，每个子目录根部要有 `plugin.json`。
+4. 已有项目但没装 → 进「开发中」→ 点项目进详情 → 「安装」→ 预览确认 → 启用。
+
+### 目录内项目的识别与重载
+
+- 扫描规则：`~/.aiverse/plugin-dev` 下**每个子目录**算一个项目；子目录里有 `plugin.json` 且能解析，才显示名称 / ID / 版本，否则标「清单无效」。
+- 「安装」不是直接拷贝：宿主先把项目目录打成临时 zip（`PluginDevPackageBuilder`），再走和普通 zip 完全相同的 `preview` 校验与预览确认流程；打包会跳过 `.git`、`node_modules`、`.venv`、`__pycache__`、`.idea`，并沿用安装器同一份限额（2000 文件、单文件 32 MiB、解压总量 128 MiB，超出直接报错）。
+- 开启期间宿主递归监听该目录（500 ms 防抖）。只有**已安装**的项目才会自动重新打包替换：当已装版本与目录清单版本不一致，或任一文件修改时间晚于上次加载基线时触发；未安装的项目改动只刷新列表，不会自动安装。重装成功会派发 `plugin.installed`。
+- 下拉「开发中」列表 = 手动重扫；在详情里点「重载」可强制重打包。
+- 「删除开发项目」只删 `~/.aiverse/plugin-dev/<项目>` 里的源码，不影响已安装插件；已安装版本仍要从插件列表里卸载。
+- 侧载项目不参与在线更新；改完源码不用手动重新导入，保存即热重载（已安装的前提下）。
+- `~/.aiverse/plugin-dev` 是受保护的根路径：插件通过 `host.fs.*` 不能删除或整体覆盖这个目录本身，但可以操作它的子路径。
+
+> SSH 模式下 `host.fs.*` 与终端指向远端，但侧载扫描的 `PluginManager.devDir` 仍是宿主本机这个目录；开发期请用本地容器模式侧载。
+
+## 三、打 zip
+
+```bash
+zip -r ../my-plugin-1.0.0.zip plugin.json dist schemas skills
+```
+
+- **zip 根部必须直接是 `plugin.json`**，不能多一层 `my-plugin/`。
+- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`runtime.dependencies` 需要的 `package.json` / 锁文件 / `requirements.txt`。
+- 排除 `src/`、`node_modules`、`.git`、测试数据、`.env`、密钥。
+- 主仓库内的示例项目可用 `python3 scripts/package-plugins.py <目录名>`，产物落在 `plugin-packages/<插件ID>-<版本>.zip`。
+
+打包完先本地体检：
+
+```bash
+node scripts/plugin_release.ts . --check
+```
+
+## 四、包限制（超一项整包拒绝）
+
+| 项 | 上限 |
+|---|---|
+| zip 体积 | 64 MiB |
+| 文件数 | 2000 |
+| 单文件 | 32 MiB |
+| 解压后总大小 | 128 MiB |
+| 路径长度 / 层级 | 200 字符 / 8 层 |
+| 商店下载 zip | 16 MiB |
+
+路径不能是绝对路径，不能含 `..`、`.`、空段或反斜杠；不允许重复文件（含仅大小写不同）。zip 上限按压缩后计算，静态链接二进制压缩比低，规划体积按解压后算。
+
+声明文件单文件上限：清单 256 KiB、运行时入口 2 MiB、页面 HTML 2 MiB、Skill / Agent Markdown 512 KiB、工具 Schema 256 KiB、MCP 256 KiB、图标 256 KiB、语法 2 MiB、补全词表 512 KiB。
+
+## 五、导入验证
+
+- **zip 导入**：「设置 → 插件 → 右上角 +」→ 选 zip → 安装预览（列出全部贡献与授权项）→ 确认。
+- **深链导入**：`aiverse://plugin?url=<zip 直链>`，必须是 https 直链，服务端要允许下载。
+- 同 `id` 新版本覆盖安装；停用只关能力不删数据；卸载删插件目录与 `data://`。
+- 安装前宿主会完整校验清单和所有引用文件，任一项不合格直接拒绝，不进入预览。
+
+## 六、商店索引（以 yhdmgf/aiverseRules 仓库当前实现为准）
+
+默认索引：`https://raw.githubusercontent.com/yhdmgf/aiverserules/main/index.json`（可在设置里加多个来源，直连不套镜像）。
+
+**仓库现在只维护一个 `index.json`**（外加 `schema/index.schema.json`、`scripts/validate_index.py` 与 `.github/workflows/validate-index.yml`）。旧文档写的 `packages/`、`sources/`、`icons/` 目录已经不在了，别再往那个仓库塞源码或 zip；源码和 zip 都留在作者自己的仓库（zip 挂在 GitHub Release 资产上）。
+
+`index.json`：≤ 2 MiB，`schema_version` 固定 `1`，条目 ≤ 5000，`id` 全表唯一。
+
+| 字段 | 约束 |
+|---|---|
+| `id` | 必填；`^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$`，≤ 96；**只收小写 ASCII**；第一段 = `author`，且不能是官方保留的 `aiverse` |
+| `name` / `description` | 必填；字符串或语言映射（1–16 键），≤ 120 / 2000；与包内 `plugin.json` 的同语言文本必须一致 |
+| `author` | 必填；`^[a-z][a-z0-9-]*$`，≤ 48；必须等于 `id` 第一段、包内 `publisher` |
+| `repository` | 必填；`https://github.com/<owner>/<repo>`；必须等于包内 `plugin.json` 的 `repository` |
+| `version` | 可选（建议写）；严格 SemVer，不带 `v`；必须等于包内 `version` |
+| `min_plugin_api_version` | 可选；严格 SemVer；按包内 `engines.pluginApi` 的下界填 |
+| `logo` / `homepage` / `package_url` | 可选；必须 https；`package_url` 直链条目同样要 `repository` 与包内一致 |
+| `license` | 可选；1–128 字符 |
+| `tags` | 可选；1–4 个且不重复，取值 `provider` / `tool` / `skill` / `agent` / `mcp` / `ui` / `integration` / `editor` / `other` |
+
+顶层与条目都 `additionalProperties: false`，多写字段直接校验失败。
+
+下载与安装：App 按条目 `id` + `version` 到源码仓库的 Release 里找资产 `{id}_{version}.zip`（`package_url` 存在则直接下该直链）。下载 zip ≤ 16 MiB；安装前校验清单 `publisher` = `author`、清单 `repository` = 条目 `repository`，不一致拒绝安装。
+
+## 七、提交到商店
+
+现在只有一条路：**向 `yhdmgf/aiverseRules` 提只改 `index.json` 的 PR**。旧文档里的 `api.aivapp.cn/upload` 上传接口、`sources/` / `packages/` / `icons/` 目录结构都已不存在。
+
+1. Fork `yhdmgf/aiverseRules`，把 fork 的 `main` 同步到上游。
+2. 在 fork 建分支（如 `plugin/<id>-<version>`），只编辑 `index.json`：新增条目追加到 `plugins` 末尾，更新条目原位替换。
+3. **一个 PR 只能新增、更新或删除一个插件**——`validate_index.py` 的 `changed_plugins` 会数出涉及几个插件，> 1 直接报错「请拆分 PR」。
+4. 向 `main` 开 PR。CI `Validate plugin index` 会校验 schema、PR 作者必须是源码仓库的个人所有者、Release 资产 `{id}_{version}.zip` 存在（≤ 16 MiB）、zip 根有 `plugin.json` 且 `id` / `version` / `publisher` / `repository` / 本地化 `name`、`description` 与索引一致。
+5. 校验失败时按 annotations 修：**报错信息带自己插件 id 前缀的才是要处理的**；上游原本就有的、别的插件的报错不归这次 PR 管，可以忽略。
+
+完整流程、令牌来源与自动化脚本见 [publish.md](publish.md)。
+
+## 八、排错对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 插件页没有「开发中」标签，或 `~/.aiverse/plugin-dev` 不存在 | 「开发者侧载」未开启；宿主不会自动建目录 | 设置 → 插件 → 右上角 ⚙ → 打开「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>` |
+| `FIELD_INVALID: contributes.xxx` | 用了代码没实现的贡献键（如 `themes`、`executionBackends`、`workflows`） | 删掉或改用已支持能力 |
+| `FIELD_INVALID: hooks[i].event` | 事件名拼错，或用了文档有、代码没有的 `app.foreground.changed` | 对照 18 个事件表 |
+| `hook.mode` 不匹配 | transform 事件写成 observe / review | 按事件表改 `mode` |
+| 安装被拒：`FILE_MISSING` | 清单引用的页面 / schema / 入口不在包里 | 补进 zip，注意大小写 |
+| 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
+| 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
+| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 104 个方法 |
+| 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |
+| 插件被熔断 | 连续 3 次 hook 失败 | 修 handler；等 60 秒自动恢复 |
+| 授权后被拒 | `permissions` 声明与实际调用不符 | 清单补对应权限并重装 |
+| `plugin.installed` 收不到 | 该事件只发给插件自身 | 正常现象 |
+| 商店条目不可安装 | 清单 `publisher` ≠ 索引 `author`，或清单 `repository` ≠ 索引 `repository` | 改条目重提（`plugin_release.ts` 会按清单生成） |
+
+## 九、发布检查清单
+
+- [ ] `plugin_release --check` 通过（清单校验 + 索引预检）
+- [ ] 版本号已递增，`pluginApi` 范围仍覆盖目标宿主
+- [ ] 权限声明与实际调用一致，没有多余权限
+- [ ] 无明文密钥；`secrets` 用 `host.secrets.*`
+- [ ] 页面在浅色 / 深色主题下都可读，触控目标 ≥ 44
+- [ ] zip 根部是 `plugin.json`，体积、文件数、路径合规
+- [ ] 在真机完成一次「安装 → 启用 → 使用 → 停用 → 卸载」全流程
+- [ ] 商店条目 `author`、`repository`、`version` 与包内清单一致；一个 PR 只涉及这一个插件
+- [ ] `plugin_release.ts --check` 通过（含 id 不以保留作者 `aiverse` 开头）

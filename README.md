@@ -1,0 +1,98 @@
+# AiVerse Plugin Skill
+
+面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、19 类贡献、13 个 UI 槽位、18 个 Hook、104 个宿主方法与运行时 JSON-RPC，配套零依赖的发布流水线工具（内置清单与索引校验）。
+
+## 功能特性
+
+- **清单全量校验**（`--check` 内置）：复刻宿主 `PluginManifestParser`，校验 15 个顶层字段、`id` / `publisher` 规则、严格 semver 与 `pluginApi` 范围、19 类贡献、槽位组合、Hook 模式、`styleTokens` 范围与颜色、引用文件存在与大小。
+- **包审计**（`--check` 内置）：检查 zip 体积、文件数、单文件与解压总量、路径层级、重复文件（含大小写）、声明文件单文件上限。
+- **运行时协议说明**：stdio 单行 JSON-RPC 2.0、`tool.invoke` / `hook.invoke` / `ui.invoke` 三种下发、并发 8、超时与熔断规则。
+- **宿主 API 对照**：104 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 浮层）。
+- **页面桥与槽位**：`/__aicode/*` 资产、CSP、13 个挂载点、抽屉高度、主题变量、`aicode.*` 调用表。
+- **Hook 开发**：18 个事件、三种模式、载荷字段、transform 改写语义、备份与还原流程。
+- **交付产物**：清单 SHA-256、构建与商店发布检查清单。
+- **发布流水线**：取令牌（`~/.aiverse/git-credentials`）→ 选/建源码仓库 → 推源码并补齐工作流与打包脚本 → tag 触发 Actions 发 Release 资产 → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 跟踪 CI 并区分「本插件报错」与「无关报错」。
+
+## 内置工具
+
+Skill 只带一个脚本 `plugin_release.ts`，无需构建、无需安装 npm 依赖，直接使用 Node.js 内置 TypeScript 支持执行（Node.js ≥ 22.18）：
+
+```bash
+# 本地门禁：清单/包校验 + 商店索引条目预检（不联网，不生成任何链接）
+node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check
+
+# 完整发布：推源码 → tag 触发 Actions 发 Release 资产 → 向 yhdmgf/aiverseRules 提只改 index.json 的单插件 PR
+node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
+  --repo <owner>/<repo> --tags tool
+```
+
+- `plugin_release.ts`：唯一的命令行工具。`--check` 先在本地做两步——① 完整清单/包校验（复刻宿主 `PluginManifestParser`：字段、`id`/`publisher`、semver 与 `pluginApi` 范围、19 类贡献、槽位、Hook、`styleTokens`、引用文件与大小、包内重名），② 商店索引预检（小写 ASCII id、`publisher` = id 首段、拒绝保留作者 `aiverse`、标签枚举、`min_plugin_api_version`）；然后才进入联网发布：从 App 的 `git-credentials` 读令牌 → 选/建源码仓库 → 推 `<id>/` 源码并补齐 Release 工作流与打包脚本 → 打 tag `{id}/{version}` 等 Release 资产 `{id}_{version}.zip` → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 轮询 CI。`--dry-run` 只打印步骤，`--json` 输出机器可读报告。
+
+## 推荐工作流
+
+1. **定能力**：先决定用 Skill、工具、页面还是 Hook，避免为了一个按钮引入常驻进程。
+2. **写清单**：从最小 `plugin.json` 起步，`pluginApi` 写 `^1.1.0`。
+3. **实现运行时**：单文件入口 + `handlers` 表，返回 `{ content, message }`。
+4. **做页面**（可选）：引 `/__aicode/aicode.js`，用主题变量与宿主样式类。
+5. **加 Hook**（可选）：优先 observe；只有确实要改写才用 transform。
+6. **本地门禁**：`node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check` 通过（清单字段、引用文件、包结构、重名与大小 + 商店索引预检）。
+7. **真机侧载**：项目放到 `~/.aiverse/plugin-dev/<dir>/`，在插件页「开发中」标签安装并启用。看不到「开发中」标签或目录不存在时，提示用户打开 设置 → 插件 → 右上角 ⚙ 设置 → 开启「开发者侧载」，再建目录。
+8. **发布**：`node scripts/plugin_release.ts ./my-plugin --check` 过门禁后，去掉 `--check` 走完整流水线：推源码 → Actions 发 Release 资产 → 向 `yhdmgf/aiverseRules` 提仅改 `index.json` 的单插件 PR → 等远程校验。
+
+## 安装
+
+```bash
+npx skills add yhdmgf/aiverse-plugin-skill -y -g
+```
+
+## 目录
+
+```text
+aiverse-plugin-skill/
+├── README.md
+└── skills/aiverse-plugin-skill/
+    ├── SKILL.md
+    ├── package.json
+    ├── references/
+    │   ├── manifest.md
+    │   ├── runtime-tools.md
+    │   ├── host-api.md
+    │   ├── pages-slots.md
+    │   ├── hooks.md
+    │   ├── packaging-release.md
+    │   └── publish.md
+    ├── scripts/
+    │   └── plugin_release.ts
+    └── tests/
+        ├── plugin_tools.test.ts
+        ├── plugin_release.test.ts
+        └── fixtures/hello/
+```
+
+## 测试
+
+```bash
+cd skills/aiverse-plugin-skill
+node --test tests/*.test.ts
+```
+
+## 相关资源
+
+- [AiVerse 源码仓库](https://github.com/yhdmgf/aiverse)
+- [AiVerse 官网](https://www.aivapp.cn)
+- [插件开发总览](https://www.aivapp.cn/advanced/plugin/)
+- [快速开始](https://www.aivapp.cn/advanced/plugin/quick-start)
+- [入门与交付](https://www.aivapp.cn/advanced/plugin/start)
+- [清单字段](https://www.aivapp.cn/advanced/plugin/manifest)
+- [贡献与授权](https://www.aivapp.cn/advanced/plugin/contributions)
+- [运行时协议](https://www.aivapp.cn/advanced/plugin/runtime)
+- [AI 工具与运行时](https://www.aivapp.cn/advanced/plugin/tools-runtime)
+- [宿主 API](https://www.aivapp.cn/advanced/plugin/host-api)
+- [Hooks](https://www.aivapp.cn/advanced/plugin/hooks)
+- [页面桥与槽位](https://www.aivapp.cn/advanced/plugin/page)
+- [页面与宿主接口](https://www.aivapp.cn/advanced/plugin/ui-pages)
+- [页面样式与组件](https://www.aivapp.cn/advanced/plugin/ui-components)
+- [打包、导入与排错](https://www.aivapp.cn/advanced/plugin/packaging)
+- [TypeScript + Vue 开发与构建](https://www.aivapp.cn/advanced/plugin/source-build)
+- [SDK 与示例插件](https://www.aivapp.cn/advanced/plugin/sdk)
+- [插件商店索引仓库](https://github.com/yhdmgf/aiverserules)

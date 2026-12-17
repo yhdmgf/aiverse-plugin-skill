@@ -1,0 +1,11 @@
+{
+  "name": "aiverse-plugin-skill-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts"
+  }
+}

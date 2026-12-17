@@ -1,0 +1,168 @@
+# 进程侧 host.* 接口
+
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。SDK 的 `HostMethodMap` 提供类型补全，当前暴露 **104 个**方法；官网表格是 101 个的旧版，少列了 `host.workspaces.*`、`host.workflows.readAttachment` 等方法。
+
+错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`LOGIN_CANCELED`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
+
+## 路径与数据目录
+
+- 本地模式：真实绝对路径就是容器内路径（与终端一致）； SSH 模式：`host.fs.*` 操作远端路径。
+- `~` 展开到 home；裸相对路径挂到工作区根；`data://` 映射到插件自己的数据目录（卸载即清除）。
+- 路径 ≤ 1024 字符，不能修改受保护根目录。
+
+## 文件 `host.fs.*`（11）
+
+| 方法 | 入参 | 限制 / 返回 |
+|---|---|---|
+| `host.fs.read` | `path`, `offset?`, `limit?` | 单次 ≤ 512 KiB；超限报 `TOO_LARGE`；返回 `{content, size, returned, nextOffset, truncated}` |
+| `host.fs.write` | `path`, `content` | 内容 ≤ 1 MiB，原子写 |
+| `host.fs.append` | `path`, `content` | 追加后总大小 ≤ 1 MiB |
+| `host.fs.list` | `path` | 最多 500 条 |
+| `host.fs.stat` | `path` | `{exists, isDir, size, mtime}` |
+| `host.fs.mkdir` | `path` | 含父目录 |
+| `host.fs.delete` | `path` | 文件或目录 |
+| `host.fs.rename` | `from`, `to` | 目标存在报 `FILE_EXISTS` |
+| `host.fs.copy` | `from`, `to`, `overwrite?` | 默认不覆盖 |
+| `host.fs.readBinary` / `writeBinary` | `path` / `path`, `base64` | 读 ≤ 512 KiB，写解码后 ≤ 1 MiB |
+
+## Shell 与终端（8）
+
+| 方法 | 入参 | 限制 |
+|---|---|---|
+| `host.bash` | `command`（≤ 4000 字符）, `timeout?` | 默认 30 秒，1–300 秒；返回 `{output, exitCode, truncated}` |
+| `host.terminal.run` | `command`, `title?` | 新建共享终端标签，页面关闭不停止 |
+| `host.terminal.poll` | `tabId`, `offset` | 只保留最近 128 KiB |
+| `host.terminal.write` | `tabId`, `text`, `appendNewline?` | 文本 ≤ 4000 字符 |
+| `host.terminal.stop` | `tabId` | Ctrl-C，2 秒未退则关闭 |
+| `host.terminal.close` | `tabId` | 关闭标签 |
+| `host.terminal.list` | — | 只列本插件创建的标签 |
+| `host.shizuku.exec` | `command`, `timeout?` | 默认 120 秒；需 `contributes.shizuku` 并获授权 |
+
+## SSH（2，需 `contributes.ssh`）
+
+| 方法 | 入参 | 说明 |
+|---|---|---|
+| `host.ssh.list` | — | 已配置服务器 `[{id, name}]` |
+| `host.ssh.exec` | `serverId`, `command`, `timeout?` | 默认 120 秒；独立连接，用完即关 |
+
+## 端口映射（3）
+
+`host.ports.forward`（`requestedPort`, `targetHost?`, `targetPort?`）→ `{localPort}`；`host.ports.close`；`host.ports.list`。进程退出时全部回收。
+
+## 聊天与会话 `host.chat.*`（18）
+
+全部限定当前工作区。
+
+| 方法 | 关键参数 | 说明 |
+|---|---|---|
+| `listSessions` | `includeSubagents?`, `limit?` | 会话列表 |
+| `createSession` | `title?`, `mode?` | 新建会话 |
+| `listMessages` | `sessionId`, `limit`, `before` / `after` 二选一 | 历史消息，`hasMore` 指示分页 |
+| `sendMessage` | `sessionId`, `text` | 真正发送一轮对话，消耗 token |
+| `setDraft` | `sessionId?`, `text`, `append?`, `at?` | `at: "cursor"` 写入当前光标 / 选区 |
+| `stop` | `sessionId` | 中止当前轮次 |
+| `openSession` | `sessionId` | 跳转会话 |
+| `getSession` | `sessionId` | 会话详情 |
+| `setModel` | `sessionId`, `providerId`, `model` | 切换会话模型 |
+| `renameSession` / `pinSession` / `deleteSession` | 常规 | 改名 / 置顶 / 删除 |
+| `getRunState` | `sessionId` | 当前运行态 |
+| `waitForRun` | `sessionId`, `timeoutMs` | 等本轮结束，`timedOut` 表示超时 |
+| `listApprovals` | `sessionId` | `{tool, question, plan}` 或 `null` |
+| `resolveToolApproval` | `sessionId`, `requestId`, `choice` | `once` / `allow` / `always` / `reject` / `deny` |
+| `resolveQuestion` | `sessionId`, `requestId`, `answers` | 回答问答卡 |
+| `resolvePlanApproval` | `sessionId`, `requestId`, `choice` | 计划确认 |
+
+## 模型句柄 `host.model.*`（7，需 `contributes.modelAccess`）
+
+插件拿不到 Key；请求经宿主适配器发出，计入对应供应商用量。
+
+| 方法 | 说明 |
+|---|---|
+| `listProviders` | 可用供应商，不含 Key / 地址 / 自定义头 |
+| `listModels` | 指定供应商的模型，不联网 |
+| `create` | 创建句柄，`params` 支持 `temperature`、`maxOutputTokens`、`reasoningEffort` |
+| `start` | 发起流式调用，请求体 ≤ 3 Mi 字符 |
+| `read` | 取事件：单次 ≤ 500 个、最长等 20 秒；事件类型 `text` / `reasoning` / `retry` / `keySwitch` / `usage` |
+| `cancel` / `close` | 取消流 / 释放句柄 |
+
+每个插件最多同时 16 个句柄、8 条流。未声明 `modelAccess` 调用返回 `MODEL_ACCESS_NOT_DECLARED`。
+
+## 插件提供商 `host.providers.*`（8）
+
+只作用于本插件注册的提供商；`providerId` 可传局部 ID 或 `plugin:<插件ID>:<局部ID>`。
+
+- `register(providerId, name, format, baseUrl, options?)`：`format` 为 `openai` / `anthropic` / `gemini`；`options` 仅 `openai`（`useResponseApi`、`useResponseWebSocket`）与 `gemini`（`useResponseApi`）有意义。
+- `unregister`、`setBaseUrl`、`setApiKey`（空串清除，只加密落盘、不回显）。
+- `listModels`、`addModel`、`deleteModel`、`setModelContext`。
+
+宿主会给插件的 provider 请求自动带 `X-AiCode-Session-Id`，网关可用它路由到当前会话。
+
+## 宿主工具 `host.tools.*`（4）
+
+| 方法 | 说明 |
+|---|---|
+| `host.tools.list` | 宿主工具与 MCP 状态（只读） |
+| `host.tools.execute` | 执行内置 / MCP 工具；`plugin__` 工具与依赖会话的工具被拒绝；受权限策略约束 |
+| `host.tools.pending` | 本插件发起的待审批请求 |
+| `host.tools.resolve` | 回传使用者选择 |
+
+应用内浏览器就是内置工具 `browser`，`arguments` 形如 `{ "action": "navigate", "url": "https://example.com" }`，动作包括 `navigate`、`click`、`type`、`getText`、`screenshot`、`evaluate`、`scroll`、`back`、`forward`、`reload`。
+
+## 外部会话源推送（6 + 6 别名，需 `contributes.sessionSources`）
+
+`host.sessionSource.setSessions`、`setMessages`、`pushEvent`、`setLoading`、`setError`、`setThinking`。
+
+旧命名 `host.sessions.upsert`、`replaceAll`、`remove`、`setLoading`、`setError`、`setThinking` 行为完全一致。
+
+## 系统能力（13）
+
+| 方法 | 说明 |
+|---|---|
+| `host.clipboard.read` / `write` | 剪贴板文本 |
+| `host.share.text` / `image` / `file` | 系统分享；图片 / 文件 ≤ 20 MiB |
+| `host.ui.openUrl` | 只用系统浏览器打开 http(s)，拿不到 Cookie |
+| `host.webview.login` | 应用内登录页取 Cookie，见下 |
+| `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag}` |
+| `host.app.isForeground` | 是否前台 |
+| `host.log` | `level`, `message`, `tag?` |
+| `host.notify` | 系统通知，按插件独立 tag |
+| `host.tip` | 聊天内提示条；`action.handler` 以 `tool.invoke` 回调 |
+| `host.http.request` | 宿主代理 HTTP，见下 |
+
+### `host.http.request`
+
+- 参数：`url`、`method`（默认 GET）、`headers?`、`body?`、`timeout`（秒）。
+- 不跟随重定向、不注入宿主凭据；响应体最多 1 MiB；有 body 且未设 `Content-Type` 时按 `application/json`。
+- 返回 `{status, headers, body, truncated}`。
+
+### `host.webview.login`
+
+- 应用内打开登录页，用户点「保存」后回传该域 Cookie（含 HttpOnly）。
+- 必须使用者确认，且校验域名白名单；凭证只在内存传递，不落盘、不写日志。
+- `loginUrl` 的 host 必须等于 `targetDomain` 或是其子域。
+- 可选 `cookieName`（只回传指定 Cookie）、`timeoutMs`（默认 5 分钟，10 秒–10 分钟）、`localStorageKeys`（≤ 10 个）、`userAgent`（仅默认值，使用者选择优先）。
+- 返回 `{url, finalUrl, cookies}`；声明了 `localStorageKeys` 时附 `localStorage`。
+- 关闭 / 取消报 `CANCELLED`，超时报 `TIMEOUT`，同一插件并发请求报 `REQUEST_EXISTS`。
+- **后续请求不会自动带 Cookie**：登录成功后把 `cookies` 存进 `host.secrets`，每次手动拼 `Cookie` 头。
+
+## 密钥存储 `host.secrets.*`（4）
+
+`get` / `set` / `delete` / `list`。按插件 ID 隔离、加密落盘；`list` 只返回键名，`get` 不存在的键返回空串。
+
+## 浮层 `host.overlay.*`（4，需 `contributes.overlay`）
+
+`create(surface)`、`update(overlayId, …)`、`close(overlayId | surface)`、`postMessage(overlayId | surface, payload)`。浮层页面的消息以 `overlay.message` 回到进程。
+
+## 授权卡片与提问（2 + 1）
+
+| 方法 | 说明 |
+|---|---|
+| `host.permissions.request` | `title` ≤ 200、`operation` ≤ 8000 字符、`timeoutMs` 1 秒–10 分钟；返回 `allow` / `deny` / `cancel` |
+| `host.permissions.cancel` | 取消本插件发起的请求 |
+| `host.askUser.pick` | 宿主渲染单选；返回 `{selected}` 或 `{canceled:true}` |
+
+卡片只对本次有效，不产生永久授权，也不能覆盖宿主工具的 DENY / PLAN。
+
+## 未移植的方法
+
+`host.workspaces.set` / `upsert` / `remove`、`host.workflows.readAttachment` 在 SDK 里有声明，但当前宿主未移植对应子系统，调用会抛 `METHOD_UNSUPPORTED`；插件应据此走降级分支，不要把它们当成可用能力。

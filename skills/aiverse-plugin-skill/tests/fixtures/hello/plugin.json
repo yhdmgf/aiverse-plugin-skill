@@ -1,0 +1,63 @@
+{
+	"manifestVersion": 1,
+	"id": "demo.hello",
+	"name": {
+		"default": "Hello",
+		"zh-CN": "你好"
+	},
+	"version": "1.0.0",
+	"publisher": "demo",
+	"repository": "https://github.com/demo/aiverse-plugin-hello",
+	"description": {
+		"default": "A minimal AiVerse plugin fixture.",
+		"zh-CN": "最小 AiVerse 插件测试样本。"
+	},
+	"license": "MIT",
+	"engines": {
+		"pluginApi": "^1.1.0"
+	},
+	"runtime": {
+		"type": "javascript",
+		"entry": "dist/main.js",
+		"resident": true
+	},
+	"contributes": {
+		"tools": [
+			{
+				"id": "echo",
+				"title": {
+					"default": "Echo",
+					"zh-CN": "回声"
+				},
+				"description": "Echo the given name.",
+				"inputSchema": "schemas/echo.json",
+				"handler": "tools.echo"
+			}
+		],
+		"uiEntries": [
+			{
+				"id": "panel",
+				"slot": "settings.general",
+				"title": {
+					"default": "Hello panel",
+					"zh-CN": "你好面板"
+				},
+				"page": "pages/panel.html",
+				"presentation": "sheet",
+				"sheet": {
+					"height": {
+						"mode": "content",
+						"initial": 0.5,
+						"max": 0.9
+					}
+				}
+			}
+		],
+		"skills": [
+			{
+				"id": "guide",
+				"file": "skills/guide.md"
+			}
+		]
+	}
+}

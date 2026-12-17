@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	lintManifest,
+	lintPlugin,
+	parseRange,
+	parseSemVer,
+	rangeMatches,
+} from "../scripts/plugin_release.ts";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const helloDir = path.join(here, "fixtures", "hello");
+const tempDirs: string[] = [];
+
+after(() => {
+	for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir(): string {
+	const dir = mkdtempSync(path.join(os.tmpdir(), "aiverse-plugin-"));
+	tempDirs.push(dir);
+	return dir;
+}
+
+function baseManifest(): Record<string, any> {
+	return {
+		manifestVersion: 1,
+		id: "demo.hello",
+		name: { default: "Hello", "zh-CN": "你好" },
+		version: "1.0.0",
+		publisher: "demo",
+		repository: "https://github.com/demo/aiverse-plugin-hello",
+		description: { default: "A minimal fixture.", "zh-CN": "最小测试样本。" },
+		license: "MIT",
+		engines: { pluginApi: "^1.1.0" },
+		runtime: { type: "javascript", entry: "dist/main.js" },
+		contributes: {
+			tools: [
+				{
+					id: "echo",
+					title: { default: "Echo" },
+					inputSchema: "schemas/echo.json",
+					handler: "tools.echo",
+				},
+			],
+		},
+	};
+}
+
+function writePlugin(manifest: unknown, files: Record<string, string> = {}): string {
+	const dir = tempDir();
+	writeFileSync(path.join(dir, "plugin.json"), JSON.stringify(manifest, null, "\t"));
+	for (const [relative, content] of Object.entries(files)) {
+		const target = path.join(dir, relative);
+		mkdirSync(path.dirname(target), { recursive: true });
+		writeFileSync(target, content);
+	}
+	return dir;
+}
+
+const RUNTIME_JS = `const readline = require("node:readline");
+const handlers = { "tools.echo": async (args) => ({ message: "hi " + (args.name || "world") }) };
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const msg = JSON.parse(line);
+  const handler = handlers[msg.params?.handler];
+  if (!handler) return process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: "HANDLER_NOT_FOUND", message: msg.params?.handler } }) + "\\n");
+  Promise.resolve(handler(msg.params.args || {})).then((result) => {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }) + "\\n");
+  });
+});
+`;
+
+const SCHEMA = JSON.stringify({ type: "object", properties: {} });
+
+/* ------------------------------------------------------------------ *
+ * SemVer / range
+ * ------------------------------------------------------------------ */
+
+test("semver 与范围解析对齐宿主", () => {
+	assert.ok(parseSemVer("1.1.0-beta.1"));
+	assert.equal(parseSemVer("1.0"), null);
+	assert.equal(parseSemVer("01.0.0"), null);
+	assert.ok(rangeMatches("^1.1.0", parseSemVer("1.9.0")!));
+	assert.equal(rangeMatches("^1.0.0", parseSemVer("1.1.0")!), true);
+	assert.equal(rangeMatches("~1.0.0", parseSemVer("1.1.0")!), false);
+	assert.equal(rangeMatches(">=1.0.0 <2.0.0", parseSemVer("1.1.0")!), true);
+	assert.equal(parseRange("1.x"), null);
+	assert.equal(parseRange(">=1.0.0 || <2.0.0"), null);
+	assert.equal(parseRange("1.0.0 - 2.0.0"), null);
+});
+
+/* ------------------------------------------------------------------ *
+ * 清单
+ * ------------------------------------------------------------------ */
+
+test("完整插件目录通过校验", () => {
+	const result = lintPlugin(helloDir, { assetUrl: "https://example.com/demo.hello_1.0.0.zip" });
+	assert.equal(result.ok, true, JSON.stringify(result.errors));
+	assert.equal(result.errors.length, 0);
+	assert.ok(result.manifest);
+	assert.equal(result.manifest?.id, "demo.hello");
+	assert.match(result.importLink ?? "", /^aiverse:\/\/plugin\?url=https%3A%2F%2Fexample\.com%2F/);
+	assert.ok(result.stats && result.stats.files >= 6);
+});
+
+test("id 与 publisher 必须匹配", () => {
+	const manifest = baseManifest();
+	manifest.publisher = "someone";
+	const result = lintManifest(manifest);
+	assert.equal(result.manifest, null);
+	assert.ok(result.errors.some((issue) => issue.path === "publisher"));
+});
+
+test("未知顶层字段与未知贡献类型被拒绝", () => {
+	const manifest = baseManifest();
+	manifest.theme = "dark";
+	manifest.contributes = { theme: [] };
+	const result = lintManifest(manifest);
+	const codes = result.errors.map((issue) => issue.code);
+	assert.ok(codes.includes("UNSUPPORTED_FIELD"));
+	assert.ok(codes.includes("UNSUPPORTED_CONTRIBUTION"));
+});
+
+test("tools 必须配套 runtime", () => {
+	const manifest = baseManifest();
+	delete manifest.runtime;
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "runtime"));
+});
+
+test("hook 模式必须与事件匹配", () => {
+	const manifest = baseManifest();
+	manifest.contributes.hooks = [
+		{ id: "before", event: "agent.tool.before", handler: "hooks.before", mode: "observe" },
+	];
+	const result = lintManifest(manifest);
+	const issue = result.errors.find((item) => item.path === "contributes.hooks[0].mode");
+	assert.ok(issue);
+	assert.match(issue?.message ?? "", /transform/);
+});
+
+test("未知 hook 事件被拒绝", () => {
+	const manifest = baseManifest();
+	manifest.contributes.hooks = [{ id: "x", event: "agent.unknown", handler: "hooks.x" }];
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "contributes.hooks[0].event"));
+});
+
+test("uiEntries 槽位规则：settings 只收页面、同一槽位最多两个", () => {
+	const manifest = baseManifest();
+	manifest.contributes.uiEntries = [
+		{ id: "a", slot: "settings.general", title: { default: "A" }, handler: "actions.a" },
+		{ id: "b", slot: "settings.general", title: { default: "B" }, page: "pages/a.html" },
+		{ id: "c", slot: "settings.general", title: { default: "C" }, page: "pages/b.html" },
+	];
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "contributes.uiEntries[0].slot"));
+	assert.ok(result.errors.some((issue) => /最多声明 2 个/.test(issue.message)));
+});
+
+test("backup.data 必须配合备份授权与导出 hook", () => {
+	const manifest = baseManifest();
+	manifest.contributes.uiEntries = [
+		{ id: "data", slot: "backup.data", title: { default: "Data" } },
+	];
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "contributes.backup"));
+	assert.ok(result.errors.some((issue) => issue.path === "contributes.hooks"));
+});
+
+test("样式令牌范围与颜色格式", () => {
+	const manifest = baseManifest();
+	manifest.styleTokens = { cardRadius: 49, topBarOpacity: 5, iconColor: "#12345" };
+	const result = lintManifest(manifest);
+	assert.equal(result.errors.filter((issue) => issue.code === "FIELD_INVALID").length, 3);
+	const okManifest = baseManifest();
+	okManifest.styleTokens = { cardRadius: 24, topBarOpacity: 90, iconColor: "primary" };
+	assert.equal(lintManifest(okManifest).errors.length, 0);
+});
+
+test("图标只接受 png / webp 与内置名", () => {
+	const manifest = baseManifest();
+	manifest.icon = "assets/icon.svg";
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "icon"));
+	const builtin = baseManifest();
+	builtin.icon = "sparkles";
+	assert.equal(lintManifest(builtin).errors.length, 0);
+});
+
+test("runtime 入口后缀与命令约束", () => {
+	const manifest = baseManifest();
+	manifest.runtime = { type: "javascript", entry: "src/main.ts" };
+	let result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "runtime.entry"));
+
+	const absolute = baseManifest();
+	absolute.runtime = { type: "javascript", entry: "dist/main.js", command: ["/usr/bin/node", "dist/main.js"] };
+	result = lintManifest(absolute);
+	assert.ok(result.errors.some((issue) => issue.path === "runtime.command[0]"));
+});
+
+test("同一类型内 id 重复被拒绝", () => {
+	const manifest = baseManifest();
+	manifest.contributes.tools.push({
+		id: "echo",
+		title: { default: "Echo 2" },
+		inputSchema: "schemas/echo2.json",
+		handler: "tools.echo2",
+	});
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.code === "DUPLICATE_ID"));
+});
+
+test("清单 providers 只接受 openai 格式", () => {
+	const manifest = baseManifest();
+	manifest.contributes.providers = [
+		{
+			id: "proxy",
+			name: { default: "Proxy" },
+			description: { default: "Proxy" },
+			format: "anthropic",
+			baseUrl: "http://127.0.0.1:8080/v1",
+		},
+	];
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path === "contributes.providers[0].format"));
+});
+
+test("会话源必须提供 listSessions 与 readSession", () => {
+	const manifest = baseManifest();
+	manifest.contributes.sessionSources = [
+		{ id: "remote", title: { default: "Remote" }, handlers: { refresh: "sessions.refresh" } },
+	];
+	const result = lintManifest(manifest);
+	assert.ok(result.errors.some((issue) => issue.path.endsWith("handlers.listSessions")));
+	assert.ok(result.errors.some((issue) => issue.path.endsWith("handlers.readSession")));
+});
+
+test("工具 inputSchema 必须是 object 根", () => {
+	const manifest = baseManifest();
+	const dir = writePlugin(manifest, {
+		"dist/main.js": RUNTIME_JS,
+		"schemas/echo.json": JSON.stringify({ type: "string" }),
+	});
+	const result = lintPlugin(dir);
+	assert.equal(result.ok, false);
+	assert.ok(result.errors.some((issue) => /type.*object|object/.test(issue.message)));
+});
+
+test("包内大小写重名与 node_modules 提示", () => {
+	const manifest = baseManifest();
+	const dir = writePlugin(manifest, {
+		"dist/main.js": RUNTIME_JS,
+		"schemas/echo.json": SCHEMA,
+		"pages/A.js": "1",
+		"pages/a.js": "2",
+		"node_modules/pkg/index.js": "1",
+	});
+	const result = lintPlugin(dir);
+	assert.ok(result.errors.some((issue) => issue.code === "ARCHIVE_DUPLICATE_ENTRY"));
+	assert.ok(result.notes.some((issue) => issue.path === "node_modules"));
+});
+
+test("fixture 目录里的文件都被正确统计", () => {
+	const files = readdirSync(helloDir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+	assert.ok(files.length >= 6);
+	assert.match(readFileSync(path.join(helloDir, "dist", "main.js"), "utf8"), /tools\.echo/);
+});

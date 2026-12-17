@@ -41,9 +41,35 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 
 ## 安装
 
+`skills` CLI 默认写入第三方 Agent 目录，AiVerse 只扫描 `~/.aiverse/skills/`（全局）和 `<workspace>/.aiverse/skills/`（项目）。先装到临时位置，再迁移到 AiVerse 目录：
+
 ```bash
-npx skills add yhdmgf/aiverse-plugin-skill -y -g
+set -euo pipefail
+
+npx skills add yhdmgf/aiverse-plugin-skill -y -g --copy
+
+mkdir -p "$HOME/.aiverse/skills"
+rm -rf "$HOME/.aiverse/skills/aiverse-plugin-skill"
+mv "$HOME/.agents/skills/aiverse-plugin-skill" "$HOME/.aiverse/skills/"
+
+test -f "$HOME/.aiverse/skills/aiverse-plugin-skill/SKILL.md"
 ```
+
+项目级安装：
+
+```bash
+set -euo pipefail
+
+npx skills add yhdmgf/aiverse-plugin-skill -y --copy
+
+mkdir -p .aiverse/skills
+rm -rf .aiverse/skills/aiverse-plugin-skill
+mv .agents/skills/aiverse-plugin-skill .aiverse/skills/
+
+test -f .aiverse/skills/aiverse-plugin-skill/SKILL.md
+```
+
+安装后新开会话刷新技能清单；不要直接把 `.agents/skills/` 当成 AiVerse 的技能目录。
 
 ## 目录
 

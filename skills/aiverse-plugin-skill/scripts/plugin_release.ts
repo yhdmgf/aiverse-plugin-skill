@@ -18,6 +18,7 @@
  * 用法：
  *   node plugin_release.ts <插件目录> [选项]
  *     --check                只做本地发布门禁（清单校验 + 索引预检），打印索引条目草稿，不联网
+ *     --official             官方插件：放行保留作者名 aiverse（第三方不要加）
  *     --repo <owner/repo>    指定源码仓库（跳过选择）
  *     --new-repo [name]      新建源码仓库（默认 <publisher>-plugins）
  *     --yes                  非交互：有候选仓库就选它，没有就新建
@@ -2687,6 +2688,8 @@ export type BuildEntryOptions = {
 	logo?: string;
 	homepage?: string;
 	minPluginApiVersion?: string;
+	/** 官方插件（author = aiverse）专用：放行保留作者名。 */
+	allowReservedAuthor?: boolean;
 };
 
 export function buildIndexEntry(
@@ -2717,7 +2720,7 @@ export function buildIndexEntry(
 	if (typeof id === "string" && typeof publisher === "string" && id.split(".")[0] !== publisher) {
 		errors.push({ code: "INDEX_AUTHOR_MISMATCH", message: `publisher（${publisher}）必须等于 id 的第一段（${id.split(".")[0]}）` });
 	}
-	if (typeof publisher === "string" && RESERVED_AUTHORS.includes(publisher.toLowerCase())) {
+	if (typeof publisher === "string" && RESERVED_AUTHORS.includes(publisher.toLowerCase()) && !options.allowReservedAuthor) {
 		errors.push({
 			code: "INDEX_AUTHOR_RESERVED",
 			message: `publisher / id 第一段不能是官方保留作者名「${publisher}」`,
@@ -2733,6 +2736,17 @@ export function buildIndexEntry(
 	const version = manifest.version;
 	if (typeof version !== "string" || !SEMVER_RE.test(version) || version.length > INDEX_LIMITS.version) {
 		errors.push({ code: "INDEX_VERSION_INVALID", message: `version 不是合法 SemVer：${JSON.stringify(version)}` });
+	}
+	// 商店校验器要求：zip 根 plugin.json 的 repository 必须与索引条目的 repository 一致
+	if (typeof manifest.repository === "string") {
+		const normalizeRepo = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
+		if (typeof options.repository === "string" && REPOSITORY_RE.test(options.repository) && normalizeRepo(manifest.repository) !== normalizeRepo(options.repository)) {
+			errors.push({
+				code: "INDEX_REPOSITORY_MISMATCH",
+				message: `plugin.json 的 repository（${manifest.repository}）与源码仓库 / 索引 repository（${options.repository}）不一致`,
+				hint: `把 plugin.json 的 repository 改成 ${options.repository}，递增 version 后重新提交`,
+			});
+		}
 	}
 	validateLocalized(manifest.name, "name", INDEX_LIMITS.name, errors);
 	validateLocalized(manifest.description, "description", INDEX_LIMITS.description, errors);
@@ -3339,6 +3353,7 @@ export type PublishOptions = {
 	logo?: string;
 	homepage?: string;
 	minApi?: string;
+	official?: boolean;
 	log?: (line: string) => void;
 	prompt?: (question: string) => Promise<string>;
 	fetchImpl?: FetchLike;
@@ -3414,8 +3429,14 @@ export async function runPublish(options: PublishOptions): Promise<PublishReport
 
 	if (options.dryRun) {
 		const placeholderOwner = "your-github-name";
-		let repository = options.repo ? `https://github.com/${options.repo}` : `https://github.com/${placeholderOwner}/${typeof options.newRepo === "string" ? options.newRepo : defaultRepoName(publisher)}`;
-		const preview = buildIndexEntry(manifestRaw, { repository, tags: options.tags, logo: options.logo, homepage: options.homepage, minPluginApiVersion: options.minApi });
+		// 本地预检不联网：有 --repo 用 --repo；否则用清单自己的 repository（它就是要发布的源码仓库）；都没有才用占位地址
+		let repository = options.repo
+			? `https://github.com/${options.repo}`
+			: `https://github.com/${placeholderOwner}/${typeof options.newRepo === "string" ? options.newRepo : defaultRepoName(publisher)}`;
+		if (!options.repo && typeof manifestRaw.repository === "string" && REPOSITORY_RE.test(manifestRaw.repository)) {
+			repository = manifestRaw.repository;
+		}
+		const preview = buildIndexEntry(manifestRaw, { repository, tags: options.tags, logo: options.logo, homepage: options.homepage, minPluginApiVersion: options.minApi, allowReservedAuthor: options.official });
 		if (preview.errors.length > 0) {
 			steps.push({ name: "plan", status: "failed" });
 			return fail(preview.errors[0]);
@@ -3534,6 +3555,7 @@ export async function runPublish(options: PublishOptions): Promise<PublishReport
 		logo: options.logo,
 		homepage: options.homepage,
 		minPluginApiVersion: options.minApi,
+		allowReservedAuthor: options.official,
 	});
 	warnings.push(...built.warnings);
 	if (built.errors.length > 0 || !built.entry) {
@@ -3554,12 +3576,15 @@ export async function runPublish(options: PublishOptions): Promise<PublishReport
 		const scaffold = repoScaffoldFiles().filter((f) => !remoteTree.has(f.path));
 		const all = [...scaffold, ...pluginFiles];
 		const changed = all.filter((file) => remoteTree.get(file.path) !== gitBlobSha(file.content));
-		if (changed.length === 0) {
+		const localPaths = new Set(pluginFiles.map((f) => f.path));
+		// --skip-source 时没有本地文件清单，不能据此判定远端文件已删除
+		const stale = options.skipSource ? [] : [...remoteTree.keys()].filter((p) => p.startsWith(`${id}/`) && !localPaths.has(p));
+		if (changed.length === 0 && stale.length === 0) {
 			steps.push({ name: "source", status: "ok", detail: "源码与仓库一致，无需提交" });
 		} else {
-			const commit = await commitFiles(client, owner, repo, branch, headSha, changed, `chore(plugin): ${id} ${version}`);
+			const commit = await commitFiles(client, owner, repo, branch, headSha, changed, `chore(plugin): ${id} ${version}`, stale);
 			headSha = commit.sha;
-			steps.push({ name: "source", status: "ok", detail: `已提交 ${changed.length} 个文件（${scaffold.length} 个脚手架 + ${pluginFiles.length} 个插件文件）→ ${commit.sha.slice(0, 7)}` });
+			steps.push({ name: "source", status: "ok", detail: `已提交 ${changed.length} 个文件、删除 ${stale.length} 个旧文件（${scaffold.length} 个脚手架 + ${pluginFiles.length} 个插件文件）→ ${commit.sha.slice(0, 7)}` });
 		}
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
@@ -3782,7 +3807,8 @@ export async function commitFiles(
 	branch: string,
 	headSha: string | null,
 	files: SourceFile[],
-	message: string
+	message: string,
+	deletions: string[] = []
 ): Promise<{ sha: string }> {
 	const entries: any[] = [];
 	for (const file of files) {
@@ -3792,6 +3818,8 @@ export async function commitFiles(
 		});
 		entries.push({ path: file.path, mode: "100644", type: "blob", sha: blob.sha });
 	}
+	// 远端 <id>/ 下有、本地已删除的文件：Git Data API 里传 sha: null 即删除
+	for (const stalePath of deletions) entries.push({ path: stalePath, mode: "100644", type: "blob", sha: null });
 	let baseTree: string | undefined;
 	if (headSha) {
 		try {
@@ -4007,6 +4035,7 @@ function printUsage(): void {
 
 选项:
   --check                 只做本地发布门禁，打印索引条目草稿（不联网）
+  --official              官方插件：放行保留作者名 aiverse（第三方不要加）
   --repo <owner/repo>     指定源码仓库
   --new-repo [name]       新建源码仓库（默认 <publisher>-plugins）
   --yes                   非交互：有候选仓库就选它，没有就新建
@@ -4066,7 +4095,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 		"--repo", "--new-repo", "--token", "--credentials", "--tags", "--logo", "--homepage", "--min-api",
 		"--pr-repo", "--timeout", "--ci-timeout", "--interval", "--ci-interval",
 	]);
-	const boolOptions = new Set(["--check", "--yes", "--dry-run", "--skip-source", "--skip-release", "--skip-pr", "--skip-watch", "--json"]);
+	const boolOptions = new Set(["--check", "--yes", "--dry-run", "--official", "--skip-source", "--skip-release", "--skip-pr", "--skip-watch", "--json"]);
 	let target: string | undefined;
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
@@ -4097,6 +4126,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 		newRepo: newRepoFlag ? (newRepoValue && !newRepoValue.startsWith("-") ? newRepoValue : true) : undefined,
 		yes: argv.includes("--yes"),
 		dryRun,
+		official: argv.includes("--official"),
 		skipSource: argv.includes("--skip-source"),
 		skipRelease: argv.includes("--skip-release"),
 		skipPr: argv.includes("--skip-pr"),

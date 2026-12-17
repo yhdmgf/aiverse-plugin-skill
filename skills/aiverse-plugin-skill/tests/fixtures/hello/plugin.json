@@ -7,7 +7,7 @@
 	},
 	"version": "1.0.0",
 	"publisher": "demo",
-	"repository": "https://github.com/demo/aiverse-plugin-hello",
+	"repository": "https://github.com/alice/alice-plugins",
 	"description": {
 		"default": "A minimal AiVerse plugin fixture.",
 		"zh-CN": "最小 AiVerse 插件测试样本。"

@@ -37,7 +37,7 @@ function manifest(overrides: Record<string, unknown> = {}): Record<string, unkno
 		name: { default: "Echo", "zh-CN": "回声" },
 		version: "1.0.0",
 		publisher: "alice",
-		repository: "https://github.com/alice/echo",
+		repository: "https://github.com/alice/alice-plugins",
 		description: { default: "Echo tool", "zh-CN": "回声工具" },
 		license: "MIT",
 		engines: { pluginApi: "^1.1.0" },
@@ -101,6 +101,15 @@ test("条目：拒绝官方保留作者名 aiverse（无论大小写）", () => 
 	assert.ok(upper.errors.some((e) => e.code === "INDEX_AUTHOR_INVALID" || e.code === "INDEX_AUTHOR_RESERVED"));
 });
 
+test("条目：--official 放行官方作者 aiverse", () => {
+	const built = buildIndexEntry(manifest({ id: "aiverse.echo", publisher: "aiverse" }), {
+		repository: REPO,
+		allowReservedAuthor: true,
+	});
+	assert.equal(built.errors.length, 0, JSON.stringify(built.errors));
+	assert.equal(built.entry?.author, "aiverse");
+});
+
 test("条目：id 必须小写 ASCII，publisher 必须等于 id 第一段", () => {
 	const upper = buildIndexEntry(manifest({ id: "Alice.Echo" }), { repository: REPO });
 	assert.ok(upper.errors.some((e) => e.code === "INDEX_ID_INVALID"));
@@ -122,6 +131,13 @@ test("条目：name ≤ 120、description ≤ 2000，超长报错", () => {
 	assert.ok(longName.errors.some((e) => e.code === "INDEX_TEXT_INVALID"));
 	const longDesc = buildIndexEntry(manifest({ description: { default: "x".repeat(2001) } }), { repository: REPO });
 	assert.ok(longDesc.errors.some((e) => e.code === "INDEX_TEXT_INVALID"));
+});
+
+test("条目：plugin.json 的 repository 必须与源码仓库 / 索引一致", () => {
+	const built = buildIndexEntry(manifest({ repository: "https://github.com/alice/echo" }), { repository: REPO });
+	assert.ok(built.errors.some((e) => e.code === "INDEX_REPOSITORY_MISMATCH"));
+	const trailing = buildIndexEntry(manifest({ repository: REPO + "/" }), { repository: REPO });
+	assert.equal(trailing.errors.length, 0);
 });
 
 test("条目：repository 必须是 https://github.com/<owner>/<repo>", () => {

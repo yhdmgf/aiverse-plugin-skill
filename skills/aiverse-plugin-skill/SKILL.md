@@ -7,7 +7,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程�
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`）。本指南的字段、上限与行为取自宿主实现 `feature/plugins/`，与官网文档存在少量漂移，差异集中列在文末。
+适配 AiVerse `main`（插件 API `1.1.0`）。本指南的字段、上限与行为取自宿主实现 `feature/plugins/`，并与官网文档保持同步。
 
 ## 模块参考文档
 
@@ -180,23 +180,6 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 商店下载包 | 压缩后 ≤ 16 MiB |
 | 商店资源名 | `{id}_{version}.zip`，挂在 GitHub Release 资产上 |
 | 商店一致性 | 清单 `publisher` = 索引 `author`；清单 `repository` = 索引 `repository` |
-
----
-
-## 文档与实现的已知差异
-
-官网 `advanced/plugin/*` 已按 `main` 校准到 21 类贡献 / 105 个宿主方法 / 18 个 hook，但仍有些细节要以源码为准：
-
-- `contributes.executionBackends`、`workflows` 已实现并注册到宿主（`PluginExecutionBackendRegistrar` / `PluginWorkflowRegistrar`）；`sessions`、`themes` 仍未实现，写了按未知贡献键拒绝。
-- **SDK 0.2.0 还没跟上新调用**：`definePlugin()` 只分发 `tool.invoke` / `hook.invoke` / `ui.invoke`，宿主的 `backend.invoke` / `workflow.invoke` 会被 SDK 回 `METHOD_UNKNOWN`；用这两类新贡献需要自己处理 stdin JSON-RPC（或用 `emit("workflow.event", …)` 推事件，事件通道不受影响）。
-- 执行后端里 `capabilities.fileWatch` / `portForward` 即使写 `true`，适配器也固定按 `false` 暴露；`handlers.execStream` / `execHealth` 会被解析但没被调用（流式命令退化走 `exec`）；`workspaceCreate` / `workspaceDelete` / `workspaceSelect` 尚未被宿主调用，只有 `workspaceList` 在启用时拉取。
-- 工作流附件目前只暂存用户输入图片（`context.inputImages`），不收集普通文件；`startTurn` 结束后句柄立即失效。
-- `host.log.write` 是 `host.log` 的别名，所以宿主方法总数是 105；页面桥 `PluginWebBridge` 实际分发 95 个分支，官网「100 个分支」是含前端封装的口径。
-- 官网称 `contributes.providers` 已移除、改由运行时注册，但 `PluginManifestParser` 仍解析该字段；新插件建议只走 `host.providers.register`。
-- 官网称 `runtime.entry` 上限 512 KiB，代码实际是 2 MiB；`configPage` 上限同样是页面级的 2 MiB，而非 512 KiB。
-- 部分旧页仍写宿主 API `1.0.0`；以 `PluginManifestParser` 的 `PluginApi.VERSION = 1.1.0` 为准。
-- 官网 `start` 页描述的「App 内上传 → `https://api.aivapp.cn/upload`」已不存在；`yhdmgf/aiverseRules` 仓库现在只有 `index.json`，不再收 `sources/`、`packages/`、`icons/`。提 PR 只改 `index.json`。
-- 商店索引 schema 只收小写 ASCII 的 `id` / `author`，且 `aiverse` 为官方保留作者名（第三方 id 第一段不能是它）；标签枚举比官网多 `editor`，字段名是 `min_plugin_api_version`（不是 `min_app_version`）。
 
 ---
 

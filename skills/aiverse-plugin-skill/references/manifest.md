@@ -40,7 +40,7 @@
 | `license` | 是 | 1–100 字符 |
 | `icon` | 否 | 包内 `.png` / `.webp`（≤ 256 KiB）或内置图标名 |
 | `engines` | 是 | 只接受 `{ "pluginApi": "范围" }` |
-| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / 动作入口时必填 |
+| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / executionBackends / workflows / 动作入口时必填 |
 | `contributes` | 否 | 见下；纯 `styleTokens` 插件可省略 |
 | `configPage` | 否 | 包内 `.html` / `.htm`；写在 `contributes.configPage` 也可，两处都有时以 contributes 为准 |
 | `styleTokens` | 否 | 与 `contributes.styleTokens` 同义，后者优先 |
@@ -63,7 +63,7 @@
   - `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、`>1.1.0`、`<=2.0.0`、`<2.0.0`、`=1.1.0`、`1.1.0`
   - 不支持 `1.x`、`*`、`||`、`1.0.0 - 2.0.0`
 - 宿主当前 `PluginApi.VERSION = 1.1.0`；范围不包含它时返回 `API_INCOMPATIBLE`。
-- 使用 `languages`、`completions`、`languageServers` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当真未知字段拒绝安装。
+- 使用 `executionBackends`、`workflows`、`languages`、`completions`、`languageServers` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当真未知字段拒绝安装。
 
 ### 本地化文本
 
@@ -108,7 +108,7 @@
 
 ## contributes
 
-`contributes` 是对象，允许的键**恰好 19 个**；每个数组上限 64 项（`languages`、`completions`、`languageServers` 为 16），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
+`contributes` 是对象，允许的键**恰好 21 个**；每个数组上限 64 项（`executionBackends`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
 
 ### 引用型：skills / agents / mcp
 
@@ -211,6 +211,55 @@
 - 只允许 `id`、`title`、`handlers`。
 - `handlers` 只允许：`listSessions`、`readSession`、`sendMessage`、`interruptSession`、`createSession`、`refresh`。
 - `listSessions` 与 `readSession` 必填，其它可选。
+
+### executionBackends
+
+```json
+{
+  "id": "remote",
+  "title": { "default": "Remote Backend" },
+  "description": "通过插件进程访问远端工作区",
+  "capabilities": { "filesystem": true, "command": true, "terminal": false, "workspaceDiscovery": "hybrid" },
+  "handlers": {
+    "fs": "backend.fs",
+    "exec": "backend.exec",
+    "workspaceList": "backend.workspaces"
+  }
+}
+```
+
+- 最多 32 项，同一数组内 `id` 唯一；`id` 规则同其他数组项。
+- `title`（也接受别名 `name`）必填，≤ 80；`description` 可选，≤ 600。
+- `capabilities` 可省略；只识别以下布尔字段（缺省值）：`filesystem`（true）、`command`（true）、`terminal`（false）、`fileWatch`（false）、`portForward`（false）、`isRemoteEnvironment`（true）。
+  - `workspaceDiscovery`：`scan`（默认）/ `register` / `hybrid`。
+  - `projectConfigLocation`：`workspaceDir` / `appPrivateDir`（默认）。
+- `handlers` 必填对象；名字都需匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`：
+  - `filesystem: true` 时必须提供 `handlers.fs`；`command: true` 时必须提供 `handlers.exec`；`terminal: true` 时必须提供 `handlers.terminal`。
+  - 可选：`execStream`、`execHealth`、`workspaceList`、`workspaceCreate`、`workspaceDelete`、`workspaceSelect`。
+- 解析器不拒绝 `executionBackends[]` 项内、`capabilities` 内与 `handlers` 内的未知键（顶层与 `contributes` 仍然严格）。运行时协议见 [execution-backends.md](execution-backends.md)。
+
+### workflows
+
+```json
+{
+  "id": "chat",
+  "title": { "default": "Plugin Workflow" },
+  "description": "由插件进程驱动的对话回合",
+  "capabilities": { "streaming": true, "tools": true, "attachments": true },
+  "handlers": {
+    "startTurn": "workflow.start",
+    "cancelTurn": "workflow.cancel",
+    "compact": "workflow.compact",
+    "generateTitle": "workflow.title"
+  }
+}
+```
+
+- 最多 32 项，同一数组内 `id` 唯一。
+- `title` 必填，≤ 80；`description` 可选，≤ 600。
+- `capabilities` 可省略，只识别布尔字段：`streaming`（true）、`tools`（true）、`compaction`（false）、`titleGeneration`（false）、`attachments`（false）。
+- `handlers` 必填对象；`startTurn` 与 `cancelTurn` 必填，`compact`、`generateTitle` 可选（能力开启时按需提供），名字规则同上。
+- 运行时协议见 [workflows.md](workflows.md)。
 
 ### 授权对象：shizuku / ssh / backup / modelAccess
 

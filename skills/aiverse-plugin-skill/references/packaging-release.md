@@ -41,7 +41,7 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 - 页面 `base` 用 `./`，否则打出的 `/assets/xxx.js` 在虚拟域下 404。
 - 页面里引用宿主 UI 资产写绝对路径 `/__aicode/*`，不要打进自己的 bundle。
 - 不要打包 `node_modules` 到 zip；原生依赖（如 sqlite、sharp）要么换成纯 JS 方案，要么确认目标容器架构并随包携带编译产物。
-- `runtime.type: "command"` 时入口是可执行命令，记得 `chmod +x` 并在 zip 中保留执行位。
+- `runtime.type` 源码只接受 `javascript`（默认，配 `entry`）与 `python`（配 `entry`，依赖走 `dependencies`）；**没有 `command` 类型**，旧文档里的 `runtime.type: "command"` 写法会被拒绝。
 
 ## 二、开发者侧载
 
@@ -108,7 +108,7 @@ node scripts/plugin_release.ts . --check
 ## 五、导入验证
 
 - **zip 导入**：「设置 → 插件 → 右上角 +」→ 选 zip → 安装预览（列出全部贡献与授权项）→ 确认。
-- **深链导入**：`aiverse://plugin?url=<zip 直链>`，必须是 https 直链，服务端要允许下载。
+- **深链导入**：`aiverse://plugin?url=<zip 直链>`，必须是 http(s) 直链（宿主用 `HttpURLConnection` 下载，会跟随重定向最多 2 次、不限制域名），服务端要允许下载；下载到缓存后走与「＋ 导入 zip」完全相同的预览确认流程，安装成功后跳到已安装列表。
 - 同 `id` 新版本覆盖安装；停用只关能力不删数据；卸载删插件目录与 `data://`。
 - 安装前宿主会完整校验清单和所有引用文件，任一项不合格直接拒绝，不进入预览。
 
@@ -153,13 +153,13 @@ node scripts/plugin_release.ts . --check
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 插件页没有「开发中」标签，或 `~/.aiverse/plugin-dev` 不存在 | 「开发者侧载」未开启；宿主不会自动建目录 | 设置 → 插件 → 右上角 ⚙ → 打开「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>` |
-| `FIELD_INVALID: contributes.xxx` | 用了代码没实现的贡献键（如 `themes`、`executionBackends`、`workflows`） | 删掉或改用已支持能力 |
+| `FIELD_INVALID: contributes.xxx` | 用了代码没实现的贡献键（如 `themes`、`sessions`）或拼错键名；`executionBackends` / `workflows` 已实现，但旧宿主（pluginApi < 1.1.0）会拒绝 | 对照 manifest 的 21 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0` |
 | `FIELD_INVALID: hooks[i].event` | 事件名拼错，或用了文档有、代码没有的 `app.foreground.changed` | 对照 18 个事件表 |
 | `hook.mode` 不匹配 | transform 事件写成 observe / review | 按事件表改 `mode` |
 | 安装被拒：`FILE_MISSING` | 清单引用的页面 / schema / 入口不在包里 | 补进 zip，注意大小写 |
 | 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
 | 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
-| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 104 个方法 |
+| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 105 个方法 |
 | 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |
 | 插件被熔断 | 连续 3 次 hook 失败 | 修 handler；等 60 秒自动恢复 |
 | 授权后被拒 | `permissions` 声明与实际调用不符 | 清单补对应权限并重装 |

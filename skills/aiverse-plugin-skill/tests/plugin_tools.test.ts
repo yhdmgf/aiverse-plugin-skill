@@ -242,6 +242,129 @@ test("会话源必须提供 listSessions 与 readSession", () => {
 	assert.ok(result.errors.some((issue) => issue.path.endsWith("handlers.readSession")));
 });
 
+test("executionBackends：合法声明通过，缺省能力与 title/name 兼容", () => {
+	const manifest = baseManifest();
+	manifest.contributes.executionBackends = [
+		{
+			id: "remote",
+			name: "远程执行后端",
+			description: "通过插件进程转发文件与命令",
+			handlers: { fs: "backend.fs", exec: "backend.exec", workspaceList: "backend.list" },
+		},
+		{
+			id: "terminal-only",
+			title: { default: "Terminal", "zh-CN": "终端" },
+			capabilities: { filesystem: false, command: false, terminal: true, workspaceDiscovery: "hybrid", projectConfigLocation: "workspaceDir" },
+			handlers: { terminal: "backend.terminal" },
+		},
+	];
+	const result = lintManifest(manifest);
+	assert.equal(result.manifest !== null, true, JSON.stringify(result.errors));
+	assert.equal(result.errors.length, 0);
+	const backends = (result.manifest!.contributes as any).executionBackends;
+	assert.equal(backends[0].capabilities.filesystem, true);
+	assert.equal(backends[0].capabilities.terminal, false);
+	assert.equal(backends[0].capabilities.workspaceDiscovery, "scan");
+	assert.equal(backends[0].capabilities.projectConfigLocation, "appPrivateDir");
+	assert.equal(backends[1].capabilities.filesystem, false);
+	assert.equal(backends[1].capabilities.workspaceDiscovery, "hybrid");
+});
+
+test("executionBackends：能力开启时必须提供对应 handler，枚举与 id 重复要报错", () => {
+	const missing = baseManifest();
+	missing.contributes.executionBackends = [{ id: "remote", title: "Remote", handlers: {} }];
+	const missingResult = lintManifest(missing);
+	assert.ok(missingResult.errors.some((issue) => issue.path.endsWith("handlers.fs")));
+	assert.ok(missingResult.errors.some((issue) => issue.path.endsWith("handlers.exec")));
+
+	const invalid = baseManifest();
+	invalid.contributes.executionBackends = [
+		{
+			id: "remote",
+			title: "Remote",
+			capabilities: { workspaceDiscovery: "watch", projectConfigLocation: "tmp" },
+			handlers: { fs: "backend.fs", exec: "backend.exec" },
+		},
+	];
+	const invalidResult = lintManifest(invalid);
+	assert.ok(invalidResult.errors.some((issue) => issue.path.endsWith("workspaceDiscovery")));
+	assert.ok(invalidResult.errors.some((issue) => issue.path.endsWith("projectConfigLocation")));
+
+	const duplicate = baseManifest();
+	duplicate.contributes.executionBackends = [
+		{ id: "remote", title: "One", capabilities: { filesystem: false, command: false }, handlers: {} },
+		{ id: "remote", title: "Two", capabilities: { filesystem: false, command: false }, handlers: {} },
+	];
+	assert.ok(lintManifest(duplicate).errors.some((issue) => issue.code === "DUPLICATE_ID"));
+
+	const tooMany = baseManifest();
+	tooMany.contributes.executionBackends = Array.from({ length: 33 }, (_, index) => ({
+		id: `backend${index}`,
+		title: "Backend",
+		capabilities: { filesystem: false, command: false },
+		handlers: {},
+	}));
+	assert.ok(lintManifest(tooMany).errors.some((issue) => issue.code === "FIELD_INVALID"));
+});
+
+test("workflows：必填 startTurn / cancelTurn，capabilities 默认值与枚举", () => {
+	const manifest = baseManifest();
+	manifest.contributes.workflows = [
+		{
+			id: "chat",
+			title: "插件工作流",
+			capabilities: { compaction: true, attachments: true },
+			handlers: { startTurn: "workflow.start", cancelTurn: "workflow.cancel", compact: "workflow.compact" },
+		},
+	];
+	const result = lintManifest(manifest);
+	assert.equal(result.errors.length, 0, JSON.stringify(result.errors));
+	const workflow = (result.manifest!.contributes as any).workflows[0];
+	assert.equal(workflow.capabilities.streaming, true);
+	assert.equal(workflow.capabilities.tools, true);
+	assert.equal(workflow.capabilities.titleGeneration, false);
+	assert.equal(workflow.capabilities.attachments, true);
+	assert.equal(workflow.handlers.generateTitle, undefined);
+
+	const bad = baseManifest();
+	bad.contributes.workflows = [
+		{ id: "chat", title: "Bad", handlers: {} },
+		{ id: "bad-id", title: "", handlers: { startTurn: "工作流", cancelTurn: "workflow.cancel" } },
+	];
+	const badResult = lintManifest(bad);
+	assert.ok(badResult.errors.some((issue) => issue.path.endsWith("handlers.startTurn")));
+	assert.ok(badResult.errors.some((issue) => issue.path.endsWith("handlers.cancelTurn")));
+	assert.ok(badResult.errors.some((issue) => issue.path.endsWith("title")));
+});
+
+test("executionBackends / workflows 声明时必须配套 runtime，且旧 API 范围给出提示", () => {
+	const noRuntime = baseManifest();
+	delete noRuntime.runtime;
+	noRuntime.contributes = {
+		executionBackends: [
+			{ id: "remote", title: "Remote", capabilities: { filesystem: false, command: false }, handlers: {} },
+		],
+	};
+	const backendResult = lintManifest(noRuntime);
+	assert.ok(backendResult.errors.some((issue) => issue.code === "FIELD_MISSING" && issue.path === "runtime"));
+
+	const workflowNoRuntime = baseManifest();
+	delete workflowNoRuntime.runtime;
+	workflowNoRuntime.contributes = {
+		workflows: [{ id: "chat", title: "Chat", handlers: { startTurn: "workflow.start", cancelTurn: "workflow.cancel" } }],
+	};
+	assert.ok(lintManifest(workflowNoRuntime).errors.some((issue) => issue.code === "FIELD_MISSING" && issue.path === "runtime"));
+
+	const oldApi = baseManifest();
+	oldApi.engines = { pluginApi: "^1.0.0" };
+	oldApi.contributes = {
+		workflows: [{ id: "chat", title: "Chat", handlers: { startTurn: "workflow.start", cancelTurn: "workflow.cancel" } }],
+	};
+	const oldResult = lintManifest(oldApi);
+	assert.equal(oldResult.errors.length, 0, JSON.stringify(oldResult.errors));
+	assert.ok(oldResult.warnings.some((issue) => issue.code === "API_RANGE_TOO_LOW"));
+});
+
 test("工具 inputSchema 必须是 object 根", () => {
 	const manifest = baseManifest();
 	const dir = writePlugin(manifest, {

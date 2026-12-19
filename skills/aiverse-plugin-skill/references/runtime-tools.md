@@ -27,6 +27,8 @@
 {"jsonrpc":"2.0","id":"1","method":"tool.invoke","params":{"handler":"tools.echo","args":{"text":"hi"}}}
 {"jsonrpc":"2.0","id":"2","method":"hook.invoke","params":{"handler":"hooks.before","args":{}}}
 {"jsonrpc":"2.0","id":"3","method":"ui.invoke","params":{"handler":"actions.sync","args":{}}}
+{"jsonrpc":"2.0","id":"4","method":"backend.invoke","params":{"handler":"backend.fs","args":{"backendId":"demo.remote:ssh","op":"readFile","path":"/repo/a.txt"}}}
+{"jsonrpc":"2.0","id":"5","method":"workflow.invoke","params":{"handler":"workflow.start","args":{"sessionId":"s1","turnId":"t1"}}}
 ```
 
 插件 → 宿主返回：
@@ -42,13 +44,15 @@
 {"jsonrpc":"2.0","id":"host-1","method":"host.fs.read","params":{"path":"data://notes.md"}}
 ```
 
-插件通知页面（无 `id`，只处理 `plugin.event`）：
+插件通知页面（无 `id`，只处理 `plugin.event`；`workflow.event` 会被宿主工作流总线单独接管）：
 
 ```json
 {"jsonrpc":"2.0","method":"plugin.event","params":{"name":"records.changed","payload":{"count":4}}}
+{"jsonrpc":"2.0","method":"plugin.event","params":{"name":"workflow.event","payload":{"turnId":"t1","type":"assistant.delta","text":"你好"}}}
 ```
 
-- 宿主只下发 `tool.invoke`、`hook.invoke`、`ui.invoke`，三者都按 `params.handler` 路由到 handler 表。
+- 宿主下发 `tool.invoke`、`hook.invoke`、`ui.invoke`、`backend.invoke`（执行后端，见 [execution-backends.md](execution-backends.md)）、`workflow.invoke`（Agent 工作流，见 [workflows.md](workflows.md)）；会话源、页面动作、提示条按钮也走 `tool.invoke` / `ui.invoke`，都按 `params.handler` 路由到 handler 表。
+- **SDK 0.2.0 限制**：`definePlugin()` 的 `SUPPORTED_METHODS` 只含 `tool.invoke` / `hook.invoke` / `ui.invoke`，收到 `backend.invoke` / `workflow.invoke` 会回 `METHOD_UNKNOWN`；要用这两个新贡献需要自己写 stdin 分发（或等 SDK 更新）。
 - `result` 为 `undefined` 时宿主收到 `null`；抛错转成 `error`。
 - `stderr` 会转入应用日志；handler 还可以返回 `logs` 数组（≤ 50 行、单行 ≤ 500 字符）。
 
@@ -117,7 +121,7 @@ export const tools: Record<string, PluginHandler> = {
 | `log(message)` | 写 stderr，转入应用日志 |
 | `PluginHandler` / `PluginArgs` | handler 与入参类型 |
 
-handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`sessionSources[].handlers.*` 完全一致。
+handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`sessionSources[].handlers.*`、`executionBackends[].handlers.*`、`workflows[].handlers.*` 完全一致。
 
 ## 工具
 
@@ -165,6 +169,9 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 | transform hook | 10 秒（整轮合计 20 秒） |
 | HTTP transform（`agent.http.before`） | 3 秒（合计 5 秒） |
 | 代审核 review | 5 分钟 |
+| 执行后端调用（`backend.invoke`） | 默认 120 秒，随命令 `timeoutMs` 透传 |
+| 工作流 `startTurn` | 300 秒（流式输出走 `plugin.event` 通知） |
+| 工作流 `cancelTurn` | 10 秒 |
 | 停用 / 卸载生命周期 hook | 10 秒 |
 | 并发 hook RPC | 最多 8 个 |
 | 熔断 | 连续失败 3 次后打开 60 秒 |

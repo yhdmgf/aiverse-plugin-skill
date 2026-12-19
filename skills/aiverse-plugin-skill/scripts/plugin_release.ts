@@ -129,6 +129,8 @@ const CONTRIBUTION_KEYS = new Set([
 	"hooks",
 	"mcp",
 	"sessionSources",
+	"executionBackends",
+	"workflows",
 	"shizuku",
 	"ssh",
 	"overlay",
@@ -325,6 +327,8 @@ const MAX_LANGUAGES = 16;
 const MAX_COMPLETIONS = 16;
 const MAX_LANGUAGE_SERVERS = 16;
 const MAX_PROVIDERS = 64;
+const MAX_EXECUTION_BACKENDS = 32;
+const MAX_WORKFLOWS = 32;
 const MAX_OVERLAY_SURFACES = 3;
 const MAX_PICKER_OPTIONS = 20;
 
@@ -912,6 +916,10 @@ class Validator {
 		if (workspaceTools) contributes.workspaceTools = workspaceTools;
 		const sessionSources = this.readSessionSources(value.sessionSources);
 		if (sessionSources) contributes.sessionSources = sessionSources;
+		const executionBackends = this.readExecutionBackends(value.executionBackends);
+		if (executionBackends) contributes.executionBackends = executionBackends;
+		const workflows = this.readWorkflows(value.workflows);
+		if (workflows) contributes.workflows = workflows;
 		const shizuku = this.readPurposeObject(value.shizuku, "contributes.shizuku");
 		if (shizuku) contributes.shizuku = shizuku;
 		const ssh = this.readPurposeObject(value.ssh, "contributes.ssh");
@@ -941,6 +949,8 @@ class Validator {
 			(Array.isArray(contributes.tools) && contributes.tools.length > 0) ||
 			(Array.isArray(contributes.hooks) && contributes.hooks.length > 0) ||
 			(Array.isArray(contributes.sessionSources) && contributes.sessionSources.length > 0) ||
+			(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
+			(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
 			(Array.isArray(contributes.uiEntries) &&
 				(contributes.uiEntries as Record<string, unknown>[]).some((entry) => entry.handler != null));
 		if (needsRuntime && !runtime) {
@@ -948,7 +958,7 @@ class Validator {
 			this.err(
 				"FIELD_MISSING",
 				"runtime",
-				"声明了 tools / hooks / sessionSources 或带 handler 的 uiEntries，但没有 runtime",
+				"声明了 tools / hooks / sessionSources / executionBackends / workflows 或带 handler 的 uiEntries，但没有 runtime",
 			);
 		}
 
@@ -1575,6 +1585,332 @@ class Validator {
 		return ok ? result : null;
 	}
 
+	/** 与解析器 `readExecutionBackends` 一致：id、title（兼容 name）、description?、capabilities?、必填 handlers。 */
+	readExecutionBackends(value: unknown): Record<string, unknown>[] | null {
+		if (value === undefined) return [];
+		if (!Array.isArray(value)) {
+			this.invalid("contributes.executionBackends", "必须是数组");
+			return null;
+		}
+		if (value.length > MAX_EXECUTION_BACKENDS) {
+			this.invalid("contributes.executionBackends", `最多 ${MAX_EXECUTION_BACKENDS} 项`);
+			return null;
+		}
+		const result: Record<string, unknown>[] = [];
+		const seen = new Set<string>();
+		let ok = true;
+		value.forEach((item, index) => {
+			const itemPath = `contributes.executionBackends[${index}]`;
+			if (!lintIsObject(item)) {
+				this.invalid(itemPath);
+				ok = false;
+				return;
+			}
+			let itemOk = true;
+			const id = typeof item.id === "string" && LOCAL_ID.test(item.id) ? item.id : null;
+			if (item.id === undefined) this.missing(`${itemPath}.id`);
+			else if (!id) this.invalid(`${itemPath}.id`);
+			if (!id) itemOk = false;
+
+			const titleRaw = item.title === undefined ? item.name : item.title;
+			let title: LocalizedResult | null = null;
+			if (titleRaw === undefined) {
+				this.missing(`${itemPath}.title`);
+				itemOk = false;
+			} else {
+				title = this.readLocalized(titleRaw, `${itemPath}.title`, MAX_NAME);
+				if (!title.ok) itemOk = false;
+			}
+
+			let description: LocalizedResult | null = null;
+			if (item.description !== undefined) {
+				description = this.readLocalized(item.description, `${itemPath}.description`, MAX_DESCRIPTION);
+				if (!description.ok) itemOk = false;
+			}
+
+			const capabilities = this.readExecutionBackendCapabilities(item.capabilities, `${itemPath}.capabilities`);
+			if (!capabilities) itemOk = false;
+
+			const handlers = this.readExecutionBackendHandlers(item.handlers, `${itemPath}.handlers`, capabilities);
+			if (!handlers) itemOk = false;
+
+			if (id && seen.has(id)) {
+				this.err("DUPLICATE_ID", `contributes.executionBackends.${id}`, "同一类型内 id 重复");
+				itemOk = false;
+			}
+			if (!itemOk || !id || !title?.ok || !capabilities || !handlers) {
+				ok = false;
+				return;
+			}
+			seen.add(id);
+			result.push({
+				id,
+				title: title.value,
+				...(description?.ok ? { description: description.value } : {}),
+				capabilities,
+				handlers,
+			});
+		});
+		return ok ? result : null;
+	}
+
+	readExecutionBackendCapabilities(value: unknown, pathValue: string): Record<string, unknown> | null {
+		const defaults = {
+			filesystem: true,
+			command: true,
+			terminal: false,
+			fileWatch: false,
+			portForward: false,
+			isRemoteEnvironment: true,
+			workspaceDiscovery: "scan",
+			projectConfigLocation: "appPrivateDir",
+		};
+		if (value === undefined) return defaults;
+		if (!lintIsObject(value)) {
+			this.invalid(pathValue);
+			return null;
+		}
+		let ok = true;
+		const readBool = (key: string, fallback: boolean): boolean => {
+			const raw = value[key];
+			if (raw === undefined) return fallback;
+			if (typeof raw !== "boolean") {
+				this.invalid(`${pathValue}.${key}`);
+				ok = false;
+				return fallback;
+			}
+			return raw;
+		};
+		const filesystem = readBool("filesystem", true);
+		const command = readBool("command", true);
+		const terminal = readBool("terminal", false);
+		const fileWatch = readBool("fileWatch", false);
+		const portForward = readBool("portForward", false);
+		const isRemoteEnvironment = readBool("isRemoteEnvironment", true);
+		let workspaceDiscovery = "scan";
+		if (value.workspaceDiscovery !== undefined) {
+			if (
+				typeof value.workspaceDiscovery === "string" &&
+				["scan", "register", "hybrid"].includes(value.workspaceDiscovery)
+			) {
+				workspaceDiscovery = value.workspaceDiscovery;
+			} else {
+				this.invalid(`${pathValue}.workspaceDiscovery`);
+				ok = false;
+			}
+		}
+		let projectConfigLocation = "appPrivateDir";
+		if (value.projectConfigLocation !== undefined) {
+			if (
+				typeof value.projectConfigLocation === "string" &&
+				["workspaceDir", "appPrivateDir"].includes(value.projectConfigLocation)
+			) {
+				projectConfigLocation = value.projectConfigLocation;
+			} else {
+				this.invalid(`${pathValue}.projectConfigLocation`);
+				ok = false;
+			}
+		}
+		if (!ok) return null;
+		return {
+			filesystem,
+			command,
+			terminal,
+			fileWatch,
+			portForward,
+			isRemoteEnvironment,
+			workspaceDiscovery,
+			projectConfigLocation,
+		};
+	}
+
+	readExecutionBackendHandlers(
+		value: unknown,
+		pathValue: string,
+		capabilities: Record<string, unknown> | null,
+	): Record<string, string> | null {
+		if (value === undefined) {
+			this.missing(pathValue);
+			return null;
+		}
+		if (!lintIsObject(value)) {
+			this.invalid(pathValue);
+			return null;
+		}
+		let ok = true;
+		const normalized: Record<string, string> = {};
+		const readHandler = (key: string, required: boolean): string | null => {
+			const raw = value[key];
+			if (raw === undefined) {
+				if (required) {
+					this.missing(`${pathValue}.${key}`);
+					ok = false;
+				}
+				return null;
+			}
+			if (typeof raw !== "string" || !HANDLER_NAME.test(raw.trim())) {
+				this.invalid(`${pathValue}.${key}`);
+				ok = false;
+				return null;
+			}
+			normalized[key] = raw.trim();
+			return normalized[key];
+		};
+		const filesystem = capabilities?.filesystem === true;
+		const command = capabilities?.command === true;
+		const terminal = capabilities?.terminal === true;
+		const fs = readHandler("fs", filesystem);
+		const exec = readHandler("exec", command);
+		readHandler("execStream", false);
+		readHandler("execHealth", false);
+		const terminalHandler = readHandler("terminal", terminal);
+		readHandler("workspaceList", false);
+		readHandler("workspaceCreate", false);
+		readHandler("workspaceDelete", false);
+		readHandler("workspaceSelect", false);
+		// 能力开关已开启但对应 handler 缺失时，解析器按 FIELD_MISSING 拒绝。
+		if (filesystem && !fs) ok = false;
+		if (command && !exec) ok = false;
+		if (terminal && !terminalHandler) ok = false;
+		return ok && capabilities ? normalized : null;
+	}
+
+	/** 与解析器 `readWorkflows` 一致：id、title、description?、capabilities?、必填 handlers。 */
+	readWorkflows(value: unknown): Record<string, unknown>[] | null {
+		if (value === undefined) return [];
+		if (!Array.isArray(value)) {
+			this.invalid("contributes.workflows", "必须是数组");
+			return null;
+		}
+		if (value.length > MAX_WORKFLOWS) {
+			this.invalid("contributes.workflows", `最多 ${MAX_WORKFLOWS} 项`);
+			return null;
+		}
+		const result: Record<string, unknown>[] = [];
+		const seen = new Set<string>();
+		let ok = true;
+		value.forEach((item, index) => {
+			const itemPath = `contributes.workflows[${index}]`;
+			if (!lintIsObject(item)) {
+				this.invalid(itemPath);
+				ok = false;
+				return;
+			}
+			let itemOk = true;
+			const id = typeof item.id === "string" && LOCAL_ID.test(item.id) ? item.id : null;
+			if (item.id === undefined) this.missing(`${itemPath}.id`);
+			else if (!id) this.invalid(`${itemPath}.id`);
+			if (!id) itemOk = false;
+
+			let title: LocalizedResult | null = null;
+			if (item.title === undefined) {
+				this.missing(`${itemPath}.title`);
+				itemOk = false;
+			} else {
+				title = this.readLocalized(item.title, `${itemPath}.title`, MAX_NAME);
+				if (!title.ok) itemOk = false;
+			}
+
+			let description: LocalizedResult | null = null;
+			if (item.description !== undefined) {
+				description = this.readLocalized(item.description, `${itemPath}.description`, MAX_DESCRIPTION);
+				if (!description.ok) itemOk = false;
+			}
+
+			const capabilities = this.readWorkflowCapabilities(item.capabilities, `${itemPath}.capabilities`);
+			if (!capabilities) itemOk = false;
+
+			const handlers = this.readWorkflowHandlers(item.handlers, `${itemPath}.handlers`);
+			if (!handlers) itemOk = false;
+
+			if (id && seen.has(id)) {
+				this.err("DUPLICATE_ID", `contributes.workflows.${id}`, "同一类型内 id 重复");
+				itemOk = false;
+			}
+			if (!itemOk || !id || !title?.ok || !capabilities || !handlers) {
+				ok = false;
+				return;
+			}
+			seen.add(id);
+			result.push({
+				id,
+				title: title.value,
+				...(description?.ok ? { description: description.value } : {}),
+				capabilities,
+				handlers,
+			});
+		});
+		return ok ? result : null;
+	}
+
+	readWorkflowCapabilities(value: unknown, pathValue: string): Record<string, unknown> | null {
+		const defaults = {
+			streaming: true,
+			tools: true,
+			compaction: false,
+			titleGeneration: false,
+			attachments: false,
+		};
+		if (value === undefined) return defaults;
+		if (!lintIsObject(value)) {
+			this.invalid(pathValue);
+			return null;
+		}
+		let ok = true;
+		const readBool = (key: string, fallback: boolean): boolean => {
+			const raw = value[key];
+			if (raw === undefined) return fallback;
+			if (typeof raw !== "boolean") {
+				this.invalid(`${pathValue}.${key}`);
+				ok = false;
+				return fallback;
+			}
+			return raw;
+		};
+		const streaming = readBool("streaming", true);
+		const tools = readBool("tools", true);
+		const compaction = readBool("compaction", false);
+		const titleGeneration = readBool("titleGeneration", false);
+		const attachments = readBool("attachments", false);
+		if (!ok) return null;
+		return { streaming, tools, compaction, titleGeneration, attachments };
+	}
+
+	readWorkflowHandlers(value: unknown, pathValue: string): Record<string, string> | null {
+		if (value === undefined) {
+			this.missing(pathValue);
+			return null;
+		}
+		if (!lintIsObject(value)) {
+			this.invalid(pathValue);
+			return null;
+		}
+		let ok = true;
+		const normalized: Record<string, string> = {};
+		const readHandler = (key: string, required: boolean): string | null => {
+			const raw = value[key];
+			if (raw === undefined) {
+				if (required) {
+					this.missing(`${pathValue}.${key}`);
+					ok = false;
+				}
+				return null;
+			}
+			if (typeof raw !== "string" || !HANDLER_NAME.test(raw.trim())) {
+				this.invalid(`${pathValue}.${key}`);
+				ok = false;
+				return null;
+			}
+			normalized[key] = raw.trim();
+			return normalized[key];
+		};
+		const startTurn = readHandler("startTurn", true);
+		const cancelTurn = readHandler("cancelTurn", true);
+		readHandler("compact", false);
+		readHandler("generateTitle", false);
+		return ok && startTurn && cancelTurn ? normalized : null;
+	}
+
 	readPurposeObject(value: unknown, pathValue: string): Record<string, string> | null {
 		if (value === undefined) return null;
 		if (!lintIsObject(value)) {
@@ -2097,6 +2433,8 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 	const contributes = (manifest.contributes ?? {}) as Record<string, unknown>;
 	const api = String((manifest.engines as Record<string, unknown> | undefined)?.pluginApi ?? "");
 	const needs11 =
+		(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
+		(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
 		(Array.isArray(contributes.languages) && contributes.languages.length > 0) ||
 		(Array.isArray(contributes.completions) && contributes.completions.length > 0) ||
 		(Array.isArray(contributes.languageServers) && contributes.languageServers.length > 0) ||
@@ -2107,7 +2445,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 			"API_RANGE_TOO_LOW",
 			"engines.pluginApi",
 			"使用了 1.1.0 才有的能力，建议把 pluginApi 提到 ^1.1.0",
-			"旧版宿主会把 languages / completions / languageServers / when 当作未知字段拒绝安装",
+			"旧版宿主会把 executionBackends / workflows / languages / completions / languageServers / when 当作未知字段拒绝安装",
 		);
 	}
 	const hasProvider = Array.isArray(contributes.providers) && contributes.providers.length > 0;

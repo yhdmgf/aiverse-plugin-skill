@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/__aicode/theme.css" />
 ```
 
-宿主暴露 `window.aicode`，并提供同对象别名 `window.aiverse`。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。
+宿主暴露 `window.aicode`，并提供同对象别名 `window.aiverse`。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。源码里 `PluginWebBridge` 实际分发 **95 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 处理 `overlay.self` 等；官网标题写「100 个分支」是含前端别名 / 封装的口径。
 
 ```js
 const ctx = await aicode.context();
@@ -65,8 +65,9 @@ main {
 | `aicode.ui.setOverlay(visible, rect)` | 页面内全屏弹层 |
 | `aicode.invoke(handler, args)` | 调用同一插件进程的 handler（`ui.invoke`），不支持跨插件 |
 | `aicode.sheet.setHeight(ratio)` | 仅 `presentation: "sheet"`：上报内容高度（相对屏幕 0..1），宿主收敛抽屉 |
-| `aicode.fs.watch(path, recursive, handler)` / `aicode.fs.unwatch(id)` | 订阅工作区文件变更，页面关闭自动取消 |
+| `aicode.fs.watch(path, options?, handler)` | 订阅工作区文件变更；`handler(change)` 收到 `fs.changed` 事件 payload；返回 `Promise<unsubscribe>`（页面关闭也会自动取消）。`options` 可带 `recursive`、`contextKey`；内部会调用 `fs.unwatch({subscriptionId})` |
 | `aicode.applyTheme(variables)` | 把主题变量写到根元素 |
+| `aicode.style.getTokens()` / `setTokens(...)` / `clearTokens()` | 读取 / 覆盖 / 清空 `styleTokens` 运行时令牌（对应桥 `style.*`） |
 
 动作入口的上下文：`files.tree.menu` 带 `path` / `isDirectory`；`editor.selection.menu` 带 `selection` / `language` / `lineStart` / `lineEnd`。
 
@@ -75,10 +76,10 @@ main {
 页面命名空间与 `host.*` 一一对应，入参与限制相同：
 
 - `aicode.app.info()` / `isForeground()`
-- `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary）
+- `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey`，read 额外支持 `offset` / `limit`）
 - `aicode.bash(command, options)`
 - `aicode.terminal.*`
-- `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`
+- `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
 - `aicode.chat.*`（18 个）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
@@ -91,8 +92,8 @@ main {
 - `aicode.permissions.request` / `cancel`
 - `aicode.askUser.pick(options)`
 - `aicode.overlay.*`（浮层页面另有 `self()`、`moveBy(dx, dy)`、`resize(w, h, options)`、`setDragRegion(rect)`、`setVisibilityPolicy(policy)`、`onMessage(handler)`）
-- `aicode.tip(options)`、`aicode.log.write(level, message, options)`、`aicode.ui.openUrl(url)`
-- `aicode.call("webview.login", options)`：SDK 没有 `aicode.webview` 封装，应用内登录只能走通用 `call`
+- `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义）、`aicode.ui.openUrl(url)`
+- `aicode.call(method, params)`：通用入口，例如 `webview.login`、`ports.*` 等没有专用封装的分支都走它；`aicode.js` 里 `call` 已直接挂在 `window.aicode.call`
 
 页面**没有**端口映射（`host.ports.*` 仅进程侧）。
 

@@ -1,6 +1,6 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。SDK 的 `HostMethodMap` 提供类型补全，当前暴露 **104 个**方法；官网表格是 101 个的旧版，少列了 `host.workspaces.*`、`host.workflows.readAttachment` 等方法。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法，与官网最新方法表一致；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。
 
 错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`LOGIN_CANCELED`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
 
@@ -42,7 +42,7 @@
 
 | 方法 | 入参 | 说明 |
 |---|---|---|
-| `host.ssh.list` | — | 已配置服务器 `[{id, name}]` |
+| `host.ssh.list` | — | 仅列出 **SFTP 协议**的已保存连接：`{servers: [{id, name}]}`（源码 `listServers` 用 SFTP 工厂探测，非 SFTP 主机不会返回） |
 | `host.ssh.exec` | `serverId`, `command`, `timeout?` | 默认 120 秒；独立连接，用完即关 |
 
 ## 端口映射（3）
@@ -114,7 +114,7 @@
 
 旧命名 `host.sessions.upsert`、`replaceAll`、`remove`、`setLoading`、`setError`、`setThinking` 行为完全一致。
 
-## 系统能力（13）
+## 系统能力（14）
 
 | 方法 | 说明 |
 |---|---|
@@ -122,9 +122,9 @@
 | `host.share.text` / `image` / `file` | 系统分享；图片 / 文件 ≤ 20 MiB |
 | `host.ui.openUrl` | 只用系统浏览器打开 http(s)，拿不到 Cookie |
 | `host.webview.login` | 应用内登录页取 Cookie，见下 |
-| `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag}` |
+| `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag, isForeground}` |
 | `host.app.isForeground` | 是否前台 |
-| `host.log` | `level`, `message`, `tag?` |
+| `host.log` / `host.log.write` | 同一实现的两个名字：`level`, `message`, `tag?` |
 | `host.notify` | 系统通知，按插件独立 tag |
 | `host.tip` | 聊天内提示条；`action.handler` 以 `tool.invoke` 回调 |
 | `host.http.request` | 宿主代理 HTTP，见下 |
@@ -143,6 +143,8 @@
 - 可选 `cookieName`（只回传指定 Cookie）、`timeoutMs`（默认 5 分钟，10 秒–10 分钟）、`localStorageKeys`（≤ 10 个）、`userAgent`（仅默认值，使用者选择优先）。
 - 返回 `{url, finalUrl, cookies}`；声明了 `localStorageKeys` 时附 `localStorage`。
 - 关闭 / 取消报 `CANCELLED`，超时报 `TIMEOUT`，同一插件并发请求报 `REQUEST_EXISTS`。
+- `cookies` 是 `[{name, value}]`；`localStorage` 是 `{key: value}`（只含声明的键）。
+- 不传 `url` 时也接受别名 `loginUrl`；`targetDomain` 可由 `cookieUrls` 第一个 host 推出。
 - **后续请求不会自动带 Cookie**：登录成功后把 `cookies` 存进 `host.secrets`，每次手动拼 `Cookie` 头。
 
 ## 密钥存储 `host.secrets.*`（4）
@@ -153,16 +155,36 @@
 
 `create(surface)`、`update(overlayId, …)`、`close(overlayId | surface)`、`postMessage(overlayId | surface, payload)`。浮层页面的消息以 `overlay.message` 回到进程。
 
-## 授权卡片与提问（2 + 1）
+## 授权卡片与提问（4 + 1）
 
 | 方法 | 说明 |
 |---|---|
 | `host.permissions.request` | `title` ≤ 200、`operation` ≤ 8000 字符、`timeoutMs` 1 秒–10 分钟；返回 `allow` / `deny` / `cancel` |
 | `host.permissions.cancel` | 取消本插件发起的请求 |
+| `host.sessions.requestQuestion` | 向用户发起原生结构化问答卡（与模型侧同一套问答面板），见下 |
+| `host.sessions.cancelQuestion` | 撤回尚未回答的提问；返回 `{requestId, sessionId, status:"not_found", cancelled:false}` 或 `{..., status:"cancelled", cancelled:true}` |
 | `host.askUser.pick` | 宿主渲染单选；返回 `{selected}` 或 `{canceled:true}` |
 
 卡片只对本次有效，不产生永久授权，也不能覆盖宿主工具的 DENY / PLAN。
 
-## 未移植的方法
+### `host.sessions.requestQuestion`
 
-`host.workspaces.set` / `upsert` / `remove`、`host.workflows.readAttachment` 在 SDK 里有声明，但当前宿主未移植对应子系统，调用会抛 `METHOD_UNSUPPORTED`；插件应据此走降级分支，不要把它们当成可用能力。
+- 入参：`sessionId`（兼容 `sourceKey|sessionId` 复合串，取最后一段）、`requestId`（1–200 字符，插件内幂等）、`questions`、`timeoutMs?`（默认 5 分钟，钳制 5 秒–10 分钟）。
+- `questions`：1–4 项；每项 `{ question(≤500), header?(≤64), options(2–4 项，label 唯一、≤200，description? ≤1000), multiSelect?(默认 false) }`。
+- 返回 `{ requestId, sessionId, status, ... }`，**结果类状态不 reject**：
+  - `answered`：附 `answers: [{ question, selected: string[], customText? }]`。
+  - `dismissed`：用户选择补充说明，转交自定义输入。
+  - `cancelled`：`cancelQuestion` 撤回、其他终止，附 `reason: "request_cancelled"`（`cancelQuestion` 也会把等待中的 `requestQuestion` 以该原因结束）。
+  - `timeout`：等待超时。
+  - `already_resolved`：同 `(pluginId, sessionId, requestId)` 已完成过；附 `previousStatus`、`reason?`。
+- 参数错误抛 `PARAM_INVALID`；同一 `requestId` 仍在等待抛 `REQUEST_EXISTS`；同一会话同时等待 ≥ 3 个抛 `QUESTION_LIMIT`。
+- 会话必须属于当前工作区且存在，否则按会话校验错误返回。
+
+## 工作区与工作流附件（4）
+
+| 方法 | 说明 |
+|---|---|
+| `host.workspaces.set` / `upsert` / `remove` | 维护插件执行后端的工作区列表（需 `executionBackends`），详见 [execution-backends.md](execution-backends.md) |
+| `host.workflows.readAttachment` | 在插件工作流回合内分块读取本轮暂存附件（需 `workflows` + `attachments: true`），详见 [workflows.md](workflows.md) |
+
+这 4 个方法在旧版宿主里只是 `METHOD_UNSUPPORTED` 占位，本次源码改动后已真正实现；方法总数从 104 变成 105 是因为系统能力新增了 `host.log.write` 别名。

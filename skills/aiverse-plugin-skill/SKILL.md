@@ -1,6 +1,6 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0）。"
 ---
 
 # AiVerse 插件开发指南
@@ -13,6 +13,8 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程�
 
 - 清单全字段与安装校验：[references/manifest.md](references/manifest.md)
 - 运行时、JSON-RPC、工具与委托执行：[references/runtime-tools.md](references/runtime-tools.md)
+- 插件执行后端（`executionBackends` + `backend.invoke` + `host.workspaces.*`）：[references/execution-backends.md](references/execution-backends.md)
+- 插件 Agent 工作流（`workflows` + `workflow.invoke` + 附件读取）：[references/workflows.md](references/workflows.md)
 - 进程侧 `host.*` 接口与授权：[references/host-api.md](references/host-api.md)
 - 页面桥、槽位入口、配置页与浮层：[references/pages-slots.md](references/pages-slots.md)
 - 生命周期 Hook 与备份：[references/hooks.md](references/hooks.md)
@@ -32,6 +34,8 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程�
 | 接外部 MCP 服务 | `mcp` | 否 | 否 |
 | 监听运行、拦截请求、代审核 | `hooks` | 是 | 否 |
 | 侧栏外部会话、远端历史 | `sessionSources` | 是 | 否 |
+| 注册新的执行后端（文件 / 命令 / 终端 / 工作区） | `executionBackends` | 是 | 否 |
+| 用插件进程驱动 Agent 对话回合 | `workflows` | 是 | 否 |
 | 工作区工具抽屉 | `workspaceTools` | 否 | 是 |
 | 设置页 / 菜单动作 / 空态卡片 | `uiEntries` | 仅 `handler` 入口 | 取决于入口 |
 | 插件详情里的配置界面 | `configPage` | 否 | 是 |
@@ -42,7 +46,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程�
 
 > [!NOTE]
 > - `contributes` 可以整体省略，例如只写顶层 `styleTokens` 的纯外观插件。
-> - 只要声明了 `tools`、`hooks`、`sessionSources`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`。
+> - 只要声明了 `tools`、`hooks`、`sessionSources`、`executionBackends`、`workflows`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`。
 > - 宿主对 `contributes` 的键做白名单校验；多余键按 `UNSUPPORTED_CONTRIBUTION` 拒绝安装。
 
 ---
@@ -73,7 +77,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
   --repo <owner>/<repo> --tags tool
 ```
 
-- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、19 类贡献、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
+- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、21 类贡献（含 `executionBackends` / `workflows`）、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
 - 索引预检（`--check` 第二步）：按商店索引 schema 校验条目——`id` / `author` 只收小写 ASCII、`publisher` = `id` 第一段、**不能以官方保留的 `aiverse` 开头**、`name`/`description` 上限、标签取值、`min_plugin_api_version` 取 `engines.pluginApi` 下界。
 - 令牌：`--token` → `GITHUB_TOKEN` → `~/.aiverse/git-credentials` 的 `github.com` 条目（App「设置 → 密钥与凭证」写入处，Base64+反转混淆）→ 都没有时提示用户粘贴；`repo` + `workflow` 权限即可。
 - 源码仓库：列账号下名字含 `plugins` 的仓库让用户选（也可 `--repo` 指定），没有就新建 `<publisher>-plugins`；仓库结构同 `yhdmgf/aiverse-plugins`（`<id>/` + `.github/workflows/release-plugin.yml` + `scripts/package_plugin.py` + `.gitignore`）。
@@ -96,7 +100,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - `name` ≤ 80、`description` ≤ 600（可含换行）、`license` ≤ 100；本地化对象 1–16 个键，`zh_CN` 会归一为 `zh-cn`。
 - `icon`：`.png` / `.webp` 包内路径（≤ 256 KiB），或内置图标名 `^[a-z][a-z0-9-]{0,31}$`；`.svg` / `.jpg` 直接拒绝。
 
-### `contributes` 的 19 个键
+### `contributes` 的 21 个键
 
 | 键 | 形态 | 上限 | 需要 runtime |
 |---|---|---|---|
@@ -105,6 +109,8 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `mcp` | 数组 | 64 | 否 |
 | `hooks` | 数组 | 64 | 是 |
 | `sessionSources` | 数组 | 64 | 是 |
+| `executionBackends` | 数组 | 32 | 是 |
+| `workflows` | 数组 | 32 | 是 |
 | `workspaceTools` | 数组 | 64 | 否 |
 | `uiEntries` | 数组 | 64 | 仅 `handler` 入口 |
 | `providers` | 数组 | 64 | 启用时写入 |
@@ -158,7 +164,9 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `host.shizuku.*` | `contributes.shizuku` |
 | `host.ssh.*` | `contributes.ssh` |
 | `host.model.*` | `contributes.modelAccess` |
-| `host.sessionSource.*` / `host.sessions.*` | `contributes.sessionSources` |
+| `host.sessionSource.*` / `host.sessions.*`（除 `requestQuestion` / `cancelQuestion`） | `contributes.sessionSources` |
+| `host.workspaces.*` | `contributes.executionBackends`（且 `backendId` 属于本插件） |
+| `host.workflows.readAttachment` | `contributes.workflows`（`attachments: true` 且在该轮次内） |
 | `host.overlay.*` / `aicode.overlay.*` | `contributes.overlay` |
 | `backup.*` hook | `contributes.backup` |
 
@@ -170,20 +178,23 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 文件数 | ≤ 2000；单文件 ≤ 32 MiB |
 | 包内路径 | 相对、≤ 200 字符、≤ 8 层，不含 `..` / 反斜杠 / 控制字符 |
 | 商店下载包 | 压缩后 ≤ 16 MiB |
-| 商店资源名 | `{id}_{version}.zip`，放在 Release asset 或仓库 `packages/` |
+| 商店资源名 | `{id}_{version}.zip`，挂在 GitHub Release 资产上 |
 | 商店一致性 | 清单 `publisher` = 索引 `author`；清单 `repository` = 索引 `repository` |
 
 ---
 
 ## 文档与实现的已知差异
 
-官网 `advanced/plugin/*` 有多处描述超前或滞后于 `main` 分支代码，写清单时**以解析器为准**：
+官网 `advanced/plugin/*` 已按 `main` 校准到 21 类贡献 / 105 个宿主方法 / 18 个 hook，但仍有些细节要以源码为准：
 
+- `contributes.executionBackends`、`workflows` 已实现并注册到宿主（`PluginExecutionBackendRegistrar` / `PluginWorkflowRegistrar`）；`sessions`、`themes` 仍未实现，写了按未知贡献键拒绝。
+- **SDK 0.2.0 还没跟上新调用**：`definePlugin()` 只分发 `tool.invoke` / `hook.invoke` / `ui.invoke`，宿主的 `backend.invoke` / `workflow.invoke` 会被 SDK 回 `METHOD_UNKNOWN`；用这两类新贡献需要自己处理 stdin JSON-RPC（或用 `emit("workflow.event", …)` 推事件，事件通道不受影响）。
+- 执行后端里 `capabilities.fileWatch` / `portForward` 即使写 `true`，适配器也固定按 `false` 暴露；`handlers.execStream` / `execHealth` 会被解析但没被调用（流式命令退化走 `exec`）；`workspaceCreate` / `workspaceDelete` / `workspaceSelect` 尚未被宿主调用，只有 `workspaceList` 在启用时拉取。
+- 工作流附件目前只暂存用户输入图片（`context.inputImages`），不收集普通文件；`startTurn` 结束后句柄立即失效。
+- `host.log.write` 是 `host.log` 的别名，所以宿主方法总数是 105；页面桥 `PluginWebBridge` 实际分发 95 个分支，官网「100 个分支」是含前端封装的口径。
 - 官网称 `contributes.providers` 已移除、改由运行时注册，但 `PluginManifestParser` 仍解析该字段；新插件建议只走 `host.providers.register`。
-- 官网提到 `contributes.executionBackends`、`workflows`、`sessions`、`themes`，当前 `main` 的清单解析器**不支持**；写了会按未知贡献键拒绝安装。
 - 官网称 `runtime.entry` 上限 512 KiB，代码实际是 2 MiB；`configPage` 上限同样是页面级的 2 MiB，而非 512 KiB。
-- 官网一处写宿主 API `1.0.0`、另一处写 `1.1.0`；以 `PluginManifestParser` 的 `PluginApi.VERSION = 1.1.0` 为准。
-- 官网的能力计数（16 类贡献、101 个宿主方法、18 个 hook）与代码有出入：代码为 19 类贡献、SDK 104 个方法、18 个事件。
+- 部分旧页仍写宿主 API `1.0.0`；以 `PluginManifestParser` 的 `PluginApi.VERSION = 1.1.0` 为准。
 - 官网 `start` 页描述的「App 内上传 → `https://api.aivapp.cn/upload`」已不存在；`yhdmgf/aiverseRules` 仓库现在只有 `index.json`，不再收 `sources/`、`packages/`、`icons/`。提 PR 只改 `index.json`。
 - 商店索引 schema 只收小写 ASCII 的 `id` / `author`，且 `aiverse` 为官方保留作者名（第三方 id 第一段不能是它）；标签枚举比官网多 `editor`，字段名是 `min_plugin_api_version`（不是 `min_app_version`）。
 
@@ -192,7 +203,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 ## 交付前检查清单
 
 - [ ] 每个 `tools[].handler` 都在真机调用成功。
-- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 104 个方法内且已声明对应授权。
+- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 105 个方法内且已声明对应授权。
 - [ ] 页面在 WebView 里能加载，相对资源无 404；`aicode` 桥调用有 `try/catch`。
 - [ ] 所有需要单独授权的贡献（Shizuku、SSH、浮层、备份、模型）都写了 `purpose`。
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
@@ -208,6 +219,11 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - 运行时协议：<https://www.aivapp.cn/advanced/plugin/runtime>
 - 宿主 API：<https://www.aivapp.cn/advanced/plugin/host-api>
 - 页面桥与槽位：<https://www.aivapp.cn/advanced/plugin/page>
+- 模型句柄与流式调用：<https://www.aivapp.cn/advanced/plugin/model-handles>
+- 外部会话源协议：<https://www.aivapp.cn/advanced/plugin/session>
+- Shizuku 与插件提供商：<https://www.aivapp.cn/advanced/plugin/shizuku-providers>
+- 技能、子代理与 MCP：<https://www.aivapp.cn/advanced/plugin/skills-agents-mcp>
+- 系统浮层：<https://www.aivapp.cn/advanced/plugin/overlay>
 - 生命周期 Hooks：<https://www.aivapp.cn/advanced/plugin/hooks>
 - 打包与排错：<https://www.aivapp.cn/advanced/plugin/packaging>
 - 插件索引仓库：<https://github.com/yhdmgf/aiverseRules>

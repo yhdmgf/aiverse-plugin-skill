@@ -40,8 +40,8 @@
 | `license` | 是 | 1–100 字符 |
 | `icon` | 否 | 包内 `.png` / `.webp`（≤ 256 KiB）或内置图标名 |
 | `engines` | 是 | 只接受 `{ "pluginApi": "范围" }` |
-| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / executionBackends / workflows / 动作入口时必填 |
-| `contributes` | 否 | 见下；纯 `styleTokens` 插件可省略 |
+| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / sessions / executionBackends / workflows / 动作入口时必填；纯 themes（主题包）不需要 |
+| `contributes` | 否 | 见下；纯 `styleTokens` 或纯 `themes` 插件可省略其他内容（contributes 本身仍要有键） |
 | `configPage` | 否 | 包内 `.html` / `.htm`；写在 `contributes.configPage` 也可，两处都有时以 contributes 为准 |
 | `styleTokens` | 否 | 与 `contributes.styleTokens` 同义，后者优先 |
 
@@ -63,7 +63,7 @@
   - `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、`>1.1.0`、`<=2.0.0`、`<2.0.0`、`=1.1.0`、`1.1.0`
   - 不支持 `1.x`、`*`、`||`、`1.0.0 - 2.0.0`
 - 宿主当前 `PluginApi.VERSION = 1.1.0`；范围不包含它时返回 `API_INCOMPATIBLE`。
-- 使用 `executionBackends`、`workflows`、`languages`、`completions`、`languageServers` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当真未知字段拒绝安装。
+- 使用 `executionBackends`、`workflows`、`sessions`、`themes`、`languages`、`completions`、`languageServers` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当未知字段拒绝安装。
 
 ### 本地化文本
 
@@ -108,7 +108,7 @@
 
 ## contributes
 
-`contributes` 是对象，允许的键**恰好 21 个**；每个数组上限 64 项（`executionBackends`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
+`contributes` 是对象，允许的键**恰好 23 个**；每个数组上限 64 项（`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
 
 ### 引用型：skills / agents / mcp
 
@@ -149,9 +149,10 @@
 ```
 
 - `mode` 只能是 `observe` / `transform` / `review`，缺省 `observe`。
-- `agent.tool.before`、`agent.tool.after`、`agent.http.before` 必须是 `transform`；`agent.permission.review` 必须是 `review`。
+- `mode` 必须与事件匹配：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display` 只能是 `transform`；`agent.permission.review` 只能是 `review`；其余事件只能是 `observe`。
 - 写备份事件（`backup.*`）必须同时声明 `contributes.backup`。
-- 事件全集与载荷见 [hooks.md](hooks.md)。
+- `chat.message.display` 需要用户在插件详情中显式开启「聊天展示授权」，未授权时不会收到事件。
+- 事件全集（27 个）与载荷见 [hooks.md](hooks.md)。
 
 ### uiEntries
 
@@ -194,7 +195,7 @@
 - `icon` / `category` 各 ≤ 32 字符；缺省 `play` / `通用`。
 - `pageFile` 必须是包内 `.html` / `.htm`。
 
-### sessionSources
+### sessionSources（旧版）
 
 ```json
 {
@@ -208,9 +209,29 @@
 }
 ```
 
-- 只允许 `id`、`title`、`handlers`。
+- 只允许 `id`、`title`、`handlers`；数组最多 64 项。
 - `handlers` 只允许：`listSessions`、`readSession`、`sendMessage`、`interruptSession`、`createSession`、`refresh`。
 - `listSessions` 与 `readSession` 必填，其它可选。
+
+### sessions（新版）
+
+```json
+{
+  "id": "remote",
+  "title": { "default": "Remote Agents" },
+  "description": "可选说明",
+  "handlers": {
+    "refresh": "sessions.refresh",
+    "readMessages": "sessions.read",
+    "watchMessages": "sessions.watch"
+  }
+}
+```
+
+- 最多 **32** 项；每项只允许 `id`、`title`、`description`、`handlers`，未知字段报 `UNSUPPORTED_FIELD`。
+- `title` 必填本地化 ≤ 80；`description` 可选 ≤ 600（缺省空串）。
+- `handlers` 只允许：`readMessages`（必填）、`refresh`、`watchMessages`、`readAttachment`、`createSession`、`deleteSession`、`renameSession`、`pinSession`。调用走 `sessions.invoke`。
+- 与旧版 `sessionSources` 可共存；完整协议与当前接通范围见 [sessions.md](sessions.md)。
 
 ### executionBackends
 
@@ -260,6 +281,16 @@
 - `capabilities` 可省略，只识别布尔字段：`streaming`（true）、`tools`（true）、`compaction`（false）、`titleGeneration`（false）、`attachments`（false）。
 - `handlers` 必填对象；`startTurn` 与 `cancelTurn` 必填，`compact`、`generateTitle` 可选（能力开启时按需提供），名字规则同上。
 - 运行时协议见 [workflows.md](workflows.md)。
+
+### themes（主题包）
+
+```json
+{ "id": "midnight", "file": "themes/midnight.json" }
+```
+
+- 引用型数组，最多 64 项；每项只允许 `id`、`file`，`file` 必须是包内 `.json` 文件。
+- 主题 JSON 格式（`schemaVersion: 1`、`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`）、亮度与资产限制见 [themes.md](themes.md)。
+- **不需要 `runtime`**；安装/加载时解析并校验 JSON 与资产，失败报 `CONTENT_INVALID`；无需进程即可在设置中按槽位选用。
 
 ### 授权对象：shizuku / ssh / backup / modelAccess
 
@@ -344,7 +375,7 @@
 | `API_INCOMPATIBLE` | `engines.pluginApi` 不包含宿主 1.1.0 |
 | `DUPLICATE_ID` | 同一数组内 `id` 重复（MCP 服务器重名也算） |
 | `FILE_MISSING` | 清单引用的文件不存在或逃出插件目录 |
-| `CONTENT_INVALID` | 文件过大、JSON 结构不对、技能正文为空、子代理绑定了模型 |
+| `CONTENT_INVALID` | 文件过大、JSON 结构不对、技能正文为空、子代理绑定了模型、主题包 JSON / 资产非法或缺失 |
 | `REPOSITORY_MISMATCH` | 商店安装时清单 `repository` 与索引条目不一致 |
 
 ## 安装流程
@@ -353,7 +384,7 @@
 plugin.zip
   → 解压校验（大小 / 路径 / 重复条目）
   → 解析 plugin.json（白名单、正则、范围、引用路径）
-  → 读取引用文件（存在性、大小、JSON 结构）
+  → 读取引用文件（存在性、大小、JSON 结构；主题包另做规格与资产校验）
   → 安装预览（列出贡献与需要授权的项）
   → 使用者确认 → 写入 plugins/<id>/
   → 启用后按贡献类型生效

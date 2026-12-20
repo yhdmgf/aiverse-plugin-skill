@@ -1,18 +1,21 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 30e456a 源码）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`）。本指南的字段、上限与行为取自宿主实现 `feature/plugins/`，并与官网文档保持同步。
+适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `30e456a`）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/` 与 `plugins/sdk` 为准**；官网文档可能滞后，不要用文档站覆盖本指南里的源码结论。
 
 ## 模块参考文档
 
 - 清单全字段与安装校验：[references/manifest.md](references/manifest.md)
-- 运行时、JSON-RPC、工具与委托执行：[references/runtime-tools.md](references/runtime-tools.md)
+- 运行时、JSON-RPC、依赖缓存、工具与委托执行：[references/runtime-tools.md](references/runtime-tools.md)
+- 二进制 IPC、流式传输、事件合并与 GitHub 镜像：[references/binary-ipc.md](references/binary-ipc.md)
+- 外部会话源（旧版 `sessionSources` 与新版 `sessions`）：[references/sessions.md](references/sessions.md)
+- 主题包（`themes`、主题 JSON 规格与槽位选择）：[references/themes.md](references/themes.md)
 - 插件执行后端（`executionBackends` + `backend.invoke` + `host.workspaces.*`）：[references/execution-backends.md](references/execution-backends.md)
 - 插件 Agent 工作流（`workflows` + `workflow.invoke` + 附件读取）：[references/workflows.md](references/workflows.md)
 - 进程侧 `host.*` 接口与授权：[references/host-api.md](references/host-api.md)
@@ -33,7 +36,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程�
 | 注入操作规范 / 审查角色 | `skills`、`agents` | 否 | 否 |
 | 接外部 MCP 服务 | `mcp` | 否 | 否 |
 | 监听运行、拦截请求、代审核 | `hooks` | 是 | 否 |
-| 侧栏外部会话、远端历史 | `sessionSources` | 是 | 否 |
+| 侧栏外部会话、远端历史 | `sessionSources`（旧版）或 `sessions`（新版） | 是 | 否 |
 | 注册新的执行后端（文件 / 命令 / 终端 / 工作区） | `executionBackends` | 是 | 否 |
 | 用插件进程驱动 Agent 对话回合 | `workflows` | 是 | 否 |
 | 工作区工具抽屉 | `workspaceTools` | 否 | 是 |
@@ -42,11 +45,12 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC 进程�
 | App 外悬浮窗 | `overlay` | 否 | 是 |
 | 编辑器语法、补全、LSP | `languages`、`completions`、`languageServers` | 否 | 否 |
 | 纯外观（配色、圆角、透明度） | `styleTokens` | 否 | 否 |
+| 整套主题包（应用/图标/终端/编辑器/背景） | `themes` | 否 | 否 |
 | 接本机模型网关 | `providers` + `host.providers.register` | 是 | 否 |
 
 > [!NOTE]
 > - `contributes` 可以整体省略，例如只写顶层 `styleTokens` 的纯外观插件。
-> - 只要声明了 `tools`、`hooks`、`sessionSources`、`executionBackends`、`workflows`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`。
+> - 只要声明了 `tools`、`hooks`、`sessionSources`、`sessions`、`executionBackends`、`workflows`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`；`themes`、`skills`、`agents`、`mcp`、`styleTokens` 等不需要。
 > - 宿主对 `contributes` 的键做白名单校验；多余键按 `UNSUPPORTED_CONTRIBUTION` 拒绝安装。
 
 ---
@@ -77,7 +81,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
   --repo <owner>/<repo> --tags tool
 ```
 
-- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、21 类贡献（含 `executionBackends` / `workflows`）、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
+- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、23 类贡献（含 `executionBackends` / `workflows` / `sessions` / `themes`）、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
 - 索引预检（`--check` 第二步）：按商店索引 schema 校验条目——`id` / `author` 只收小写 ASCII、`publisher` = `id` 第一段、**不能以官方保留的 `aiverse` 开头**、`name`/`description` 上限、标签取值、`min_plugin_api_version` 取 `engines.pluginApi` 下界。
 - 令牌：`--token` → `GITHUB_TOKEN` → `~/.aiverse/git-credentials` 的 `github.com` 条目（App「设置 → 密钥与凭证」写入处，Base64+反转混淆）→ 都没有时提示用户粘贴；`repo` + `workflow` 权限即可。
 - 源码仓库：列账号下名字含 `plugins` 的仓库让用户选（也可 `--repo` 指定），没有就新建 `<publisher>-plugins`；仓库结构同 `yhdmgf/aiverse-plugins`（`<id>/` + `.github/workflows/release-plugin.yml` + `scripts/package_plugin.py` + `.gitignore`）。
@@ -100,7 +104,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - `name` ≤ 80、`description` ≤ 600（可含换行）、`license` ≤ 100；本地化对象 1–16 个键，`zh_CN` 会归一为 `zh-cn`。
 - `icon`：`.png` / `.webp` 包内路径（≤ 256 KiB），或内置图标名 `^[a-z][a-z0-9-]{0,31}$`；`.svg` / `.jpg` 直接拒绝。
 
-### `contributes` 的 21 个键
+### `contributes` 的 23 个键
 
 | 键 | 形态 | 上限 | 需要 runtime |
 |---|---|---|---|
@@ -108,7 +112,8 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `skills` / `agents` | 数组 | 64 | 否 |
 | `mcp` | 数组 | 64 | 否 |
 | `hooks` | 数组 | 64 | 是 |
-| `sessionSources` | 数组 | 64 | 是 |
+| `sessionSources` | 数组 | 64 | 是（旧版协议） |
+| `sessions` | 数组 | 32 | 是（新版协议，`readMessages` 必填） |
 | `executionBackends` | 数组 | 32 | 是 |
 | `workflows` | 数组 | 32 | 是 |
 | `workspaceTools` | 数组 | 64 | 否 |
@@ -121,6 +126,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `overlay` | 对象 | 1（≤ 3 个浮层） | 否 |
 | `configPage` | 字符串 | 1 | 否 |
 | `styleTokens` | 对象 | 20 字段 | 否 |
+| `themes` | 数组 | 64 | 否（纯 JSON + 资产） |
 
 数组项的 `id` 统一用 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，同一数组内不能重复。
 
@@ -150,12 +156,13 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - 设置页槽位只接受页面；文件树 / 编辑器选区只接受动作；`backup.data` 必须配合 `contributes.backup` 与 `backup.export.before`。
 - 同一插件在每个槽位最多 2 个入口（`backup.data` 为 1）。
 
-### Hook 的 18 个事件
+### Hook 的 27 个事件
 
-- 观察型：`app.started`、`agent.run.started`、`agent.run.finished`、`agent.request.started`、`agent.request.finished`、`agent.tool.started`、`agent.tool.finished`、`agent.compaction`、`plugin.installed`、`plugin.uninstalled`、`plugin.enabled`、`plugin.disabled`。
-- 改写型（必须 `mode: "transform"`）：`agent.tool.before`、`agent.tool.after`、`agent.http.before`。
+- 观察型（22 个）：`app.started`、`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.model.changed`、`chat.mode.changed`、`chat.messages.changed`、`chat.approval.changed`、`agent.run.started`、`agent.run.finished`、`agent.request.started`、`agent.request.finished`、`agent.tool.started`、`agent.tool.finished`、`agent.compaction`、`plugin.installed`、`plugin.uninstalled`、`plugin.enabled`、`plugin.disabled`、`backup.export.before`、`backup.import.finished`。
+- 改写型（必须 `mode: "transform"`，4 个）：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display`。
 - 代审核（必须 `mode: "review"`）：`agent.permission.review`。
 - 备份：`backup.export.before`、`backup.import.finished`，必须同时声明 `contributes.backup`。
+- `chat.message.display` 需用户在插件详情打开「聊天展示授权」，只改展示不改数据库；返回 `{replacements:[{token,text}]}`，且 token 必须是 `{{AICODE_REDACT:<本插件ID>:<id>}}`，单插件 2 秒 / 合计 3 秒。
 
 ### 授权耦合
 
@@ -164,7 +171,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `host.shizuku.*` | `contributes.shizuku` |
 | `host.ssh.*` | `contributes.ssh` |
 | `host.model.*` | `contributes.modelAccess` |
-| `host.sessionSource.*` / `host.sessions.*`（除 `requestQuestion` / `cancelQuestion`） | `contributes.sessionSources` |
+| `host.sessionSource.*` / `host.sessions.*`（除 `requestQuestion` / `cancelQuestion`） | `contributes.sessionSources` 或 `contributes.sessions` |
 | `host.workspaces.*` | `contributes.executionBackends`（且 `backendId` 属于本插件） |
 | `host.workflows.readAttachment` | `contributes.workflows`（`attachments: true` 且在该轮次内） |
 | `host.overlay.*` / `aicode.overlay.*` | `contributes.overlay` |
@@ -181,12 +188,24 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 商店资源名 | `{id}_{version}.zip`，挂在 GitHub Release 资产上 |
 | 商店一致性 | 清单 `publisher` = 索引 `author`；清单 `repository` = 索引 `repository` |
 
+### 本轮（30e456a）新增能力速查
+
+- **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
+- **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
+- **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；当前新版仅 `refresh` / `readMessages` / `watchMessages` 通知接通，创建/删除/改名/置顶/附件读取待后续版本。详见 [sessions.md](references/sessions.md)。
+- **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择，无需 runtime。详见 [themes.md](references/themes.md)。
+- **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入 `WorkspaceRepository`。详见 [execution-backends.md](references/execution-backends.md)。
+- **工作流**：`startTurn` 新增 `providerId` / `model` / `reasoningEffort` 与最多 20 条 `recentMessages`；附件同时收集普通文件与图片；SDK 支持异步生成器流式事件；二进制流超时 30 分钟（NDJSON 回退 300 秒）。详见 [workflows.md](references/workflows.md)。
+- **依赖缓存与镜像**：`runtime.dependencies` 按依赖清单/锁文件指纹缓存到 `dependencies/<pluginId>/<fingerprint>` 并链接 `node_modules` / `.venv`；插件进程新增 `AICODE_PLUGIN_VERSION` 与可选的 `AICODE_GITHUB_MIRROR`。
+- **编辑器动作 edits**：`editor.selection.menu` 动作可返回 `{message, edits:[{startLine,startColumn,endLine,endColumn,newText}]}` 回写编辑器（1 基、end 半开，≤100 条，版本/越界/重叠整批拒绝）。详见 [pages-slots.md](references/pages-slots.md)。
+- **聊天展示授权**：`chat.message.display` 改为真实可用的 transform 事件，需用户授权，只替换本插件 `{{AICODE_REDACT:<pluginId>:...}}` 占位符。详见 [hooks.md](references/hooks.md)。
+
 ---
 
 ## 交付前检查清单
 
 - [ ] 每个 `tools[].handler` 都在真机调用成功。
-- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 105 个方法内且已声明对应授权。
+- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 105 个方法内且已声明对应授权；SDK 0.2.0 源码已放行 6 种 invoke 方法。
 - [ ] 页面在 WebView 里能加载，相对资源无 404；`aicode` 桥调用有 `try/catch`。
 - [ ] 所有需要单独授权的贡献（Shizuku、SSH、浮层、备份、模型）都写了 `purpose`。
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。

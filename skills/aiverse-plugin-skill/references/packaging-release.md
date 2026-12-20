@@ -40,7 +40,7 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 
 - 页面 `base` 用 `./`，否则打出的 `/assets/xxx.js` 在虚拟域下 404。
 - 页面里引用宿主 UI 资产写绝对路径 `/__aicode/*`，不要打进自己的 bundle。
-- 不要打包 `node_modules` 到 zip；原生依赖（如 sqlite、sharp）要么换成纯 JS 方案，要么确认目标容器架构并随包携带编译产物。
+- 不要打包 `node_modules` / `.venv` 到 zip：宿主运行期会把依赖缓存目录链接进插件安装目录（见 [runtime-tools.md](runtime-tools.md)），侧载/打包也会跳过它们；原生依赖（如 sqlite、sharp）要么换成纯 JS 方案，要么确认目标容器架构并随包携带编译产物。
 - `runtime.type` 源码只接受 `javascript`（默认，配 `entry`）与 `python`（配 `entry`，依赖走 `dependencies`）；**没有 `command` 类型**，旧文档里的 `runtime.type: "command"` 写法会被拒绝。
 
 ## 二、开发者侧载
@@ -80,7 +80,7 @@ zip -r ../my-plugin-1.0.0.zip plugin.json dist schemas skills
 ```
 
 - **zip 根部必须直接是 `plugin.json`**，不能多一层 `my-plugin/`。
-- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`runtime.dependencies` 需要的 `package.json` / 锁文件 / `requirements.txt`。
+- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`themes/`（主题 JSON 及其引用的图标/背景资产）、`runtime.dependencies` 需要的 `package.json` / 锁文件 / `requirements.txt`。
 - 排除 `src/`、`node_modules`、`.git`、测试数据、`.env`、密钥。
 - 主仓库内的示例项目可用 `python3 scripts/package-plugins.py <目录名>`，产物落在 `plugin-packages/<插件ID>-<版本>.zip`。
 
@@ -103,7 +103,7 @@ node scripts/plugin_release.ts . --check
 
 路径不能是绝对路径，不能含 `..`、`.`、空段或反斜杠；不允许重复文件（含仅大小写不同）。zip 上限按压缩后计算，静态链接二进制压缩比低，规划体积按解压后算。
 
-声明文件单文件上限：清单 256 KiB、运行时入口 2 MiB、页面 HTML 2 MiB、Skill / Agent Markdown 512 KiB、工具 Schema 256 KiB、MCP 256 KiB、图标 256 KiB、语法 2 MiB、补全词表 512 KiB。
+声明文件单文件上限：清单 256 KiB、运行时入口 2 MiB、页面 HTML 2 MiB、Skill / Agent Markdown 512 KiB、工具 Schema 256 KiB、MCP 256 KiB、图标 256 KiB、语法 2 MiB、补全词表 512 KiB、主题 JSON 128 KiB（主题图标 256 KiB、背景图 4 MiB）。
 
 ## 五、导入验证
 
@@ -153,13 +153,16 @@ node scripts/plugin_release.ts . --check
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 插件页没有「开发中」标签，或 `~/.aiverse/plugin-dev` 不存在 | 「开发者侧载」未开启；宿主不会自动建目录 | 设置 → 插件 → 右上角 ⚙ → 打开「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>` |
-| `FIELD_INVALID: contributes.xxx` | 用了代码没实现的贡献键（如 `themes`、`sessions`）或拼错键名；`executionBackends` / `workflows` 已实现，但旧宿主（pluginApi < 1.1.0）会拒绝 | 对照 manifest 的 21 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0` |
-| `FIELD_INVALID: hooks[i].event` | 事件名拼错，或用了文档有、代码没有的 `app.foreground.changed` | 对照 18 个事件表 |
-| `hook.mode` 不匹配 | transform 事件写成 observe / review | 按事件表改 `mode` |
+| `FIELD_INVALID: contributes.xxx` / `UNSUPPORTED_CONTRIBUTION` | 贡献键拼错或旧宿主不认识；`themes`、`sessions`、`executionBackends`、`workflows` 都是 1.1.0 才有的贡献 | 对照 manifest 的 23 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0` |
+| `FIELD_INVALID: hooks[i].event` | 事件名拼错；`app.foreground.changed` / `chat.*` 等 9 个新事件已实现，但仍需在支持新事件的宿主上使用 | 对照 hooks 的 27 个事件表 |
+| `hook.mode` 不匹配 | transform 事件写成 observe / review（含 `chat.message.display` 必须是 transform） | 按事件表改 `mode` |
+| `chat.message.display` 不生效 | 未在插件详情打开「聊天展示授权」，或插件升级/重装后授权代次不匹配 | 到插件详情重新打开开关；确认返回的是 `{replacements:[...]}` 且 token 使用本插件命名空间的 `{{AICODE_REDACT:<pluginId>:<id>}}` |
+| 主题包安装提示 `CONTENT_INVALID` | 主题 JSON 字段/颜色/亮度不合法，或引用的图标/背景资产缺失、超限 | 对照 [themes.md](themes.md) 检查 `schemaVersion`、`#RRGGBB`、亮度、尺寸与资产路径 |
 | 安装被拒：`FILE_MISSING` | 清单引用的页面 / schema / 入口不在包里 | 补进 zip，注意大小写 |
 | 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
 | 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
 | `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 105 个方法 |
+| `METHOD_UNKNOWN` | 用了旧 SDK 或不支持的方法名；当前 SDK 已放行 6 种方法 | 升级 SDK / 手写分发；确认调用的是 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke` |
 | 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |
 | 插件被熔断 | 连续 3 次 hook 失败 | 修 handler；等 60 秒自动恢复 |
 | 授权后被拒 | `permissions` 声明与实际调用不符 | 清单补对应权限并重装 |

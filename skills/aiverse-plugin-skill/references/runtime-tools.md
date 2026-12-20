@@ -1,6 +1,6 @@
 # 运行时、JSON-RPC 与工具
 
-插件的业务进程由 `runtime` 启动，工作目录是插件安装目录。宿主与进程之间用 **stdin / stdout 单行 JSON-RPC 2.0** 通信，一行一条，不能跨行；TS 项目通常用 `@jieapi/plugin-sdk`（当前 `^0.2.0`，对应 `pluginApi ^1.0.0`，新能力写 `^1.1.0`）封装。
+插件的业务进程由 `runtime` 启动，工作目录是插件安装目录。宿主与进程之间默认用 **stdin / stdout 单行 JSON-RPC 2.0** 通信，一行一条，不能跨行；进程启动后若握手成功会切到本机 **二进制 IPC socket**（帧协议、流式与上传见 [binary-ipc.md](binary-ipc.md)），不可用时自动回退 NDJSON。TS 项目通常用 `@jieapi/plugin-sdk`（包版本仍是 `^0.2.0`，但源码已更新并放行全部 6 种方法；`pluginApi` 对应 `^1.1.0`）封装。
 
 ## 启动方式
 
@@ -10,14 +10,16 @@
 | `python` | `python3 <entry>` | `.py` | 2 MiB |
 
 - `command` 会覆盖默认命令，数组直接交给 `execve`，不经 shell。
-- 进程环境变量：`AICODE_PLUGIN_ID`、`AICODE_DATA_DIR`（即 `data://`）、`AICODE_WORKSPACE`。
+- 进程环境变量：`AICODE_PLUGIN_ID`、`AICODE_PLUGIN_VERSION`、`AICODE_DATA_DIR`（即 `data://`）、`AICODE_WORKSPACE`；IPC 可用时另有 `AICODE_IPC_SOCKET`、`AICODE_IPC_TOKEN`；插件设置配置了下载镜像时另下发 `AICODE_GITHUB_MIRROR`。
 - `resident: true` 不参与 10 分钟空闲回收；停用 / 卸载 / 版本替换 / App 退出仍会关闭。
-- 声明了 `runtime.dependencies` 时，宿主在插件目录执行固定命令准备依赖：
+- 声明了 `runtime.dependencies` 时，宿主先查依赖缓存（按 `runtime.type`、tool、依赖清单文件及其同目录的 `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock` 内容哈希生成指纹，目录在 `aiverseDir/dependencies/<pluginId>/<fingerprint>`，带 `.complete` 标记）。命中则把缓存的 `node_modules` / `.venv` 直接链接进插件安装目录，跳过安装；未命中在 `dependencies/.staging/` 里安装，成功后提交缓存并清理旧/孤立缓存。安装命令：
 
 | tool | 命令 |
 |---|---|
-| `npm` | 有 `package-lock.json` 用 `npm ci`，否则 `npm install --no-audit --no-fund` |
+| `npm` | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`，执行 `npm install --no-save --package-lock=false --no-audit --no-fund` |
 | `pip` | `python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check -r <file>` |
+
+插件安装目录里的 `node_modules` / `.venv` 可能是指向缓存的符号链接；不要在打包时收进 zip（侧载/打包本身也会跳过它们）。
 
 ## 消息形状
 
@@ -29,6 +31,7 @@
 {"jsonrpc":"2.0","id":"3","method":"ui.invoke","params":{"handler":"actions.sync","args":{}}}
 {"jsonrpc":"2.0","id":"4","method":"backend.invoke","params":{"handler":"backend.fs","args":{"backendId":"demo.remote:ssh","op":"readFile","path":"/repo/a.txt"}}}
 {"jsonrpc":"2.0","id":"5","method":"workflow.invoke","params":{"handler":"workflow.start","args":{"sessionId":"s1","turnId":"t1"}}}
+{"jsonrpc":"2.0","id":"6","method":"sessions.invoke","params":{"handler":"sessions.refresh","args":{"sourceId":"remote","sourceKey":"demo.remote:remote"}}}
 ```
 
 插件 → 宿主返回：
@@ -51,9 +54,10 @@
 {"jsonrpc":"2.0","method":"plugin.event","params":{"name":"workflow.event","payload":{"turnId":"t1","type":"assistant.delta","text":"你好"}}}
 ```
 
-- 宿主下发 `tool.invoke`、`hook.invoke`、`ui.invoke`、`backend.invoke`（执行后端，见 [execution-backends.md](execution-backends.md)）、`workflow.invoke`（Agent 工作流，见 [workflows.md](workflows.md)）；会话源、页面动作、提示条按钮也走 `tool.invoke` / `ui.invoke`，都按 `params.handler` 路由到 handler 表。
-- **SDK 0.2.0 限制**：`definePlugin()` 的 `SUPPORTED_METHODS` 只含 `tool.invoke` / `hook.invoke` / `ui.invoke`，收到 `backend.invoke` / `workflow.invoke` 会回 `METHOD_UNKNOWN`；要用这两个新贡献需要自己写 stdin 分发（或等 SDK 更新）。
-- `result` 为 `undefined` 时宿主收到 `null`；抛错转成 `error`。
+- 宿主下发 `tool.invoke`、`hook.invoke`、`ui.invoke`、`backend.invoke`（执行后端）、`workflow.invoke`（Agent 工作流）、`sessions.invoke`（新版外部会话源）；旧版 `sessionSources`、页面动作、提示条按钮仍走 `tool.invoke` / `ui.invoke`。SDK 当前 `SUPPORTED_METHODS` 已包含这 6 种，按 `params.handler` 路由到 handler 表。
+- 兼容两种入参：带 `params.handler` 时以 `params.args` 调用对应 handler；没有 `params.handler` 时 SDK 也允许 `handlers[method]` 直接作为处理器（此时参数为整个 `params`）。找不到时回 `METHOD_UNKNOWN`。
+- `workflow.invoke` 的 handler 可以返回 `AsyncIterable`（异步生成器），SDK 会逐个 `emitWorkflowEvent(turnId, item)` 转发事件，迭代返回值作为最终 result（二进制 IPC 路径另见 [binary-ipc.md](binary-ipc.md)）。
+- `result` 为 `undefined` 时宿主收到 `null`；抛错转成 `error`（`error.code || "PLUGIN_ERROR"`）。
 - `stderr` 会转入应用日志；handler 还可以返回 `logs` 数组（≤ 50 行、单行 ≤ 500 字符）。
 
 ## 最小运行时（无 SDK）
@@ -115,13 +119,21 @@ export const tools: Record<string, PluginHandler> = {
 
 | 导出 | 用途 |
 |---|---|
-| `definePlugin({ handlers })` | 注册 handler 并启动消息循环，每个进程调用一次 |
-| `hostCall<T>(method, params?)` | 调用宿主方法，错误时 Promise reject |
-| `emit(name, payload?)` | 向同插件页面推事件 |
+| `definePlugin({ handlers })` | 注册 handler 并启动消息循环 / IPC 服务，每个进程调用一次 |
+| `hostCall<T>(method, params?)` | 调用宿主方法，错误时 Promise reject（IPC 就绪后自动走 IPC） |
+| `emit(name, payload?, rawPayload?)` | 向同插件页面推事件；第三参数可带 `Uint8Array` 走二进制事件 |
+| `emitWorkflowEvent(turnId, event)` | 以 `workflow.event` 通知发送一个工作流事件 |
 | `log(message)` | 写 stderr，转入应用日志 |
-| `PluginHandler` / `PluginArgs` | handler 与入参类型 |
+| `workspaces.upsert/set/remove(backendId, …)` | `host.workspaces.*` 的类型化封装 |
+| `sessions.upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion` | `host.sessions.*` 类型化封装 |
+| `workflows.readAttachment(attachmentId, turnId, options?)` | 工作流附件分块读取封装 |
+| `sessionSource.setMessages(options)` / `pushEvent(options)` | 旧版会话源推送封装 |
+| `createEventCoalescer(options)` | 按 key + 时间窗合并高频 `emit` 事件 |
+| `githubMirror()` / `githubUrl(url, mirror?)` | 读取 `AICODE_GITHUB_MIRROR` 并改写 GitHub 下载地址 |
+| `PluginIpcServer`、`binaryResult`、`isBinaryResult`、`encodeFrame`、`FrameDecoder`、`PluginRequestContext`、`CoalescedEventSender` 等 | 二进制 IPC 与帧工具（见 [binary-ipc.md](binary-ipc.md)） |
+| `PluginHandler` / `PluginArgs` / `PluginRequestContext` | handler 与入参 / 上下文类型 |
 
-handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`sessionSources[].handlers.*`、`executionBackends[].handlers.*`、`workflows[].handlers.*` 完全一致。
+handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`sessionSources[].handlers.*`、`sessions[].handlers.*`、`executionBackends[].handlers.*`、`workflows[].handlers.*` 完全一致。
 
 ## 工具
 
@@ -147,18 +159,9 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 
 ## 外部会话源 handler
 
-`sessionSources[].handlers` 的请求都走 `tool.invoke`，`params.args` 形状：
-
-| handler | 用途 |
-|---|---|
-| `listSessions` | 返回会话分组与列表；可增量推送 |
-| `readSession` | 分页读取指定会话历史消息 |
-| `sendMessage` | 在外部会话中发送消息 |
-| `interruptSession` | 中止当前轮次 |
-| `createSession` | 新建外部会话 |
-| `refresh` | 宿主触发列表刷新 |
-
-运行时侧用 `host.sessionSource.setSessions`、`setMessages`、`pushEvent`、`setLoading`、`setError`、`setThinking` 增量维护界面；发送通道与展示解耦。
+- 旧版 `sessionSources[].handlers` 走 `tool.invoke`：`listSessions`、`readSession`、`sendMessage`、`interruptSession`、`createSession`、`refresh`。
+- 新版 `sessions[].handlers` 走 `sessions.invoke`：`readMessages`（必填）、`refresh`、`watchMessages`、`readAttachment`、`createSession`、`deleteSession`、`renameSession`、`pinSession`。
+- 两套协议都通过 `host.sessions.*`（旧名 `host.sessionSource.*`）推送列表、消息与运行态。详细入参、返回结构与当前接通状态见 [sessions.md](sessions.md)。
 
 ## 超时与熔断
 
@@ -170,8 +173,10 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 | HTTP transform（`agent.http.before`） | 3 秒（合计 5 秒） |
 | 代审核 review | 5 分钟 |
 | 执行后端调用（`backend.invoke`） | 默认 120 秒，随命令 `timeoutMs` 透传 |
-| 工作流 `startTurn` | 300 秒（流式输出走 `plugin.event` 通知） |
-| 工作流 `cancelTurn` | 10 秒 |
+| 工作流 `startTurn` | 二进制流式调用 30 分钟；NDJSON 事件回退路径 300 秒 |
+| 工作流 `cancelTurn` | 10 秒（`compact` / `generateTitle` 默认 300 秒） |
+| 新版/旧版外部会话 handler | 60 秒；`refresh` 20 秒 |
+| 聊天展示 `chat.message.display` | 单插件 2 秒，全部插件合计 3 秒 |
 | 停用 / 卸载生命周期 hook | 10 秒 |
 | 并发 hook RPC | 最多 8 个 |
 | 熔断 | 连续失败 3 次后打开 60 秒 |
@@ -182,5 +187,5 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 
 - 运行时打成单文件（esbuild，CommonJS，目标 Node 12 即可），`dist/main.js` 与清单入口一致。
 - 页面由 Vite 产出 HTML + 资源；若 HTML 内联全部 JS/CSS，包最小、路径问题最少。
-- `node_modules`、`.venv` 留在插件目录供运行进程引用，但**不要打进发布 zip**；侧载打包会跳过它们。
+- `node_modules`、`.venv` 由依赖缓存链接进插件目录供运行进程引用（可能是指向 `dependencies/` 缓存的符号链接），**不要打进发布 zip**；侧载打包会跳过它们。
 - TypeScript 只影响开发；宿主只加载构建产物，源码写错类型不会在安装时提示。

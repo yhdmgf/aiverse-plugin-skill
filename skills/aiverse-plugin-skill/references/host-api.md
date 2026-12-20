@@ -1,6 +1,6 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法，与官网最新方法表一致；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。
 
 错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`LOGIN_CANCELED`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
 
@@ -108,11 +108,13 @@
 
 应用内浏览器就是内置工具 `browser`，`arguments` 形如 `{ "action": "navigate", "url": "https://example.com" }`，动作包括 `navigate`、`click`、`type`、`getText`、`screenshot`、`evaluate`、`scroll`、`back`、`forward`、`reload`。
 
-## 外部会话源推送（6 + 6 别名，需 `contributes.sessionSources`）
+## 外部会话源推送（6 + 6 别名，需 `contributes.sessionSources` 或 `contributes.sessions`）
 
 `host.sessionSource.setSessions`、`setMessages`、`pushEvent`、`setLoading`、`setError`、`setThinking`。
 
-旧命名 `host.sessions.upsert`、`replaceAll`、`remove`、`setLoading`、`setError`、`setThinking` 行为完全一致。
+旧命名 `host.sessions.upsert`、`replaceAll`、`remove`、`setLoading`、`setError`、`setThinking` 行为完全一致；两套命名都同时支持旧版 `sessionSources` 与新版 `sessions` 来源（`sourceId` 或 `sourceKey`，取最后一段匹配）。参数与限制见 [sessions.md](sessions.md)。
+
+SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion`）与 `sessionSource`（`setMessages/pushEvent`）；`workspaces` 辅助对象对应下面的 `host.workspaces.*`；`workflows.readAttachment` 对应下面的附件读取。
 
 ## 系统能力（14）
 
@@ -187,4 +189,4 @@
 | `host.workspaces.set` / `upsert` / `remove` | 维护插件执行后端的工作区列表（需 `executionBackends`），详见 [execution-backends.md](execution-backends.md) |
 | `host.workflows.readAttachment` | 在插件工作流回合内分块读取本轮暂存附件（需 `workflows` + `attachments: true`），详见 [workflows.md](workflows.md) |
 
-这 4 个方法在旧版宿主里只是 `METHOD_UNSUPPORTED` 占位，本次源码改动后已真正实现；方法总数从 104 变成 105 是因为系统能力新增了 `host.log.write` 别名。
+这 4 个方法已按最新源码实现；SDK 另提供 `workspaces.*` 与 `workflows.readAttachment` 封装。新版会话源与二进制 IPC 不新增 `host.*` 方法，只新增进程侧 `sessions.invoke` 调用方式与环境变量（见 [sessions.md](sessions.md)、[binary-ipc.md](binary-ipc.md)）。

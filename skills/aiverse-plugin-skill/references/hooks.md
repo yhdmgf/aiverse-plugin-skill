@@ -6,13 +6,22 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 - `transform`：必须返回变更对象，可改写参数、结果或 HTTP 请求。
 - `review`：代使用者审核权限请求，返回 `allow` / `deny` / `pass`。
 
-**模式与事件必须匹配**，写错会在安装时被拒绝：`agent.tool.before`、`agent.tool.after`、`agent.http.before` 只能是 `transform`；`agent.permission.review` 只能是 `review`；其余只能是 `observe`。
+**模式与事件必须匹配**，写错会在安装时被拒绝：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display` 只能是 `transform`；`agent.permission.review` 只能是 `review`；其余只能是 `observe`。
 
-## 事件总表（18 个）
+## 事件总表（27 个）
 
 | 事件 | 时机 | 模式 |
 |---|---|---|
 | `app.started` | App 主进程启动完成 | observe |
+| `app.foreground.changed` | App 前后台切换 | observe |
+| `workspace.changed` | 当前工作区切换 | observe |
+| `chat.session.created` | 新建/创建会话后 | observe |
+| `chat.session.selected` | 切换到另一个会话 | observe |
+| `chat.model.changed` | 会话模型变更 | observe |
+| `chat.mode.changed` | 会话模式（BUILD/PLAN 等）变更 | observe |
+| `chat.messages.changed` | 会话消息条数变化 | observe |
+| `chat.approval.changed` | 工具/问答/计划审批状态变化 | observe |
+| `chat.message.display` | 本机原生聊天助手展示文本渲染前（只影响展示） | transform |
 | `agent.run.started` | 一轮对话开始处理 | observe |
 | `agent.run.finished` | 一轮对话结束（成功 / 失败 / 取消） | observe |
 | `agent.request.started` | 一次模型请求即将发出 | observe |
@@ -31,8 +40,7 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `backup.export.before` | 备份写入归档前 | observe |
 | `backup.import.finished` | 还原完成、区段已解到暂存目录 | observe |
 
-> [!WARNING]
-> 官网 hooks 文档还列了 `app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.messages.changed`、`chat.message.display` 等事件，但当前 `main` 的 `PluginHookEvents` **没有实现**。写进清单会得到 `FIELD_INVALID`，不会被派发。
+> 观察型 22 个、transform 4 个（`agent.tool.before` / `agent.tool.after` / `agent.http.before` / `chat.message.display`）、review 1 个（`agent.permission.review`）。`chat.message.display` 还需要用户单独授权，见下文。
 
 ## 载荷
 
@@ -62,9 +70,20 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `agent.http.before` | `requestId`、`url`、`method`、`headers`、`body` |
 | `agent.permission.review` | `callId`、`toolName`、`arguments`、`appForeground` |
 | `app.started` | `launchId`、`startedAt`、`appVersion`、`process`（无 agent 公共字段） |
+| `app.foreground.changed` | `isForeground`（无 agent 公共字段） |
+| `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`、`backendId`（无 agent 公共字段） |
+| `chat.session.created` | `sessionId`（无 agent 公共字段） |
+| `chat.session.selected` | `sessionId`（无 agent 公共字段） |
+| `chat.model.changed` | `sessionId`、`providerId`、`model`（无 agent 公共字段） |
+| `chat.mode.changed` | `sessionId`、`mode`（无 agent 公共字段） |
+| `chat.messages.changed` | `sessionId`、`messageCount`（无 agent 公共字段） |
+| `chat.approval.changed` | `callId`、`status`（无 agent 公共字段） |
+| `chat.message.display` | `sessionId`、`messageId`、`text`（无 agent 公共字段） |
 | `plugin.*` | `pluginId`、`version`；`installed` 另带 `installedAt`、`previousVersion` |
 | `backup.export.before` | `dir` = `data://backup-export` |
 | `backup.import.finished` | `dir` = `data://backup-import`、`files`、`stats` |
+
+> 源码里主机实际派发的 `chat.*` 事件字段以上表（`PluginObservationEvents.kt` / `PluginHookDispatcher.kt`）为准。SDK `types/host.d.ts` 的 `PluginObservationPayloads` 目前多声明了 `source`、`previousProviderId`、`previousModel`、`source`、`previousMode`、`requestId` / `kind` 等字段，宿主并未发送；需要这些值时请从其他宿主接口获取。
 
 ## transform：可写事件
 
@@ -95,6 +114,23 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 - 敏感请求头只以 `{{Token}}` 占位符出现；原样回传且仍发往原 origin 时宿主才恢复真实值。
 - 请求体完整可见（可能含对话内容），只应安装可信来源的插件。
 - 超时预算比普通 hook 更紧：单次 3 秒，整轮 5 秒。
+
+### `chat.message.display`
+
+只替换**本机原生聊天助手消息的展示文本**，不改写数据库、上下文、标题或模型输入；不作用于用户消息，也不作用于外部会话消息。插件要收到事件需同时满足：
+
+1. 清单声明一条 `event: "chat.message.display"`、`mode: "transform"` 的 hook，且插件已启用；
+2. 使用者在该插件详情里显式打开「聊天展示授权」开关。授权按 `pluginId` + `pluginVersion` + `installRevision`（旧数据回退 `installedAt` + `archiveSha256`）记录，插件升级/重装后版本或代次不匹配会跳过，需要重新授权。
+
+协议：
+
+- 源文本限制：展示转换服务只处理 ≤ 200,000 字符的助手消息，分派前还会跳过空文本或 > 32 KiB（`MAX_CHAT_DISPLAY_CHARS = 32 * 1024`）的文本；每个声明并已授权的插件收到的都是**同一份原文** `{sessionId, messageId, text}`，不是上一个插件的输出。
+- 返回格式：`{ "replacements": [{ "token": "{{AICODE_REDACT:<pluginId>:<id>}}", "text": "要显示的文字" }] }`（`replacements` 为数组，最多 **256** 条，每项 `token` 与 `text` 都是字符串）。
+- 只允许替换文本中**属于本插件命名空间**的占位符：正则 `^\{\{AICODE_REDACT:([^:}]+):([^}]+)\}\}$`，捕获组 1 必须等于该插件 `pluginId`；其他插件的占位符原样保留，未出现在原文中的 token 被忽略。
+- 替换后总长度（各 replacement `text` 之和、替换后的输出）都不能超过 32 KiB，超限整份结果作废；结构非法或格式错误按不替换处理。所有插件按序对原文应用各自的替换，最终若与原文不同才把展示文本投影到 UI；每次会话最多缓存 200 条转换结果，失败会回退原文展示。
+- 不触发权限弹窗；未授权的插件不会收到事件。
+- 超时：单插件 2 秒，全部插件合计 3 秒；超时或出错的插件跳过，不影响其他插件与原文展示。
+- 典型用法：插件在 `agent.tool.after` 或其他钩子里把敏感信息替换成 `{{AICODE_REDACT:<pluginId>:xxx}}` 占位符写入助手消息，再由 `chat.message.display` 把占位符换成对用户安全的展示文本。
 
 ## review：代审核
 
@@ -149,6 +185,7 @@ const handlers = {
 | 观察型 hook | 30 秒 |
 | transform hook | 10 秒（整轮合计 20 秒） |
 | HTTP transform | 3 秒（合计 5 秒） |
+| `chat.message.display` | 单插件 2 秒，全部插件合计 3 秒 |
 | review | 5 分钟 |
 | 停用 / 卸载生命周期 | 10 秒，同步等待 |
 | 并发 hook RPC | 最多 8 个 |

@@ -69,7 +69,7 @@ main {
 | `aicode.applyTheme(variables)` | 把主题变量写到根元素 |
 | `aicode.style.getTokens()` / `setTokens(...)` / `clearTokens()` | 读取 / 覆盖 / 清空 `styleTokens` 运行时令牌（对应桥 `style.*`） |
 
-动作入口的上下文：`files.tree.menu` 带 `path` / `isDirectory`；`editor.selection.menu` 带 `selection` / `language` / `lineStart` / `lineEnd`。
+动作入口的上下文：`files.tree.menu` 带 `path` / `isDirectory`；`editor.selection.menu` 还带编辑器结构化字段（见下节）。页面 `aicode.context()` 返回的字段集合未变。
 
 ## 与进程同名的能力
 
@@ -148,6 +148,38 @@ main {
 ```
 
 `extensions` / `filenames` 至少一项，各 ≤ 16 项；扩展名小写 `^[a-z0-9]{1,16}$`。
+
+### 编辑器动作上下文与回写（edits）
+
+`editor.selection.menu` 的动作入口（`handler`）在原有 `path`、`selection`、`language`、`lineStart`、`lineEnd` 之外新增字段：
+
+| 字段 | 说明 |
+|---|---|
+| `editorSessionId` | 发起动作的编辑器会话 id（插件原样回传用） |
+| `documentVersion` | 动作发起时的文档版本号；回写时版本不一致会拒绝（`STALE`） |
+| `startColumn` / `endColumn` | 选区起止列号（1 基；end 半开） |
+| `selectionTruncated` | 选区超过 16,000 字符时 `selection` 被截断（`MAX_PLUGIN_SELECTION_CHARS`） |
+| `documentText` | 当前文档全文；超过 1,048,576 字符时为 `null`（`MAX_PLUGIN_DOCUMENT_CHARS`） |
+| `documentTruncated` | 全文是否因过大未传递 |
+| `lineCount` | 当前文档行数 |
+| `dirty` | 编辑器是否有未保存修改 |
+
+动作 handler 的返回值除 `message` 外可带 `edits`，把文本替换直接写回发起动作的编辑器：
+
+```json
+{
+  "message": "已整理 2 处",
+  "edits": [
+    { "startLine": 3, "startColumn": 1, "endLine": 3, "endColumn": 12, "newText": "new line start" }
+  ]
+}
+```
+
+- 行列都是 **1 基**，`end` 为**半开**区间（`endLine/endColumn` 之前替换）；`newText` 是替换文本（可为空字符串表示删除）。
+- 限制：最多 **100** 条 edit；单条 `newText` ≤ 1 MiB；全部 `newText` 字符合计 ≤ 2 MiB；所有字段缺失或 `edits` 为 `null`/空数组视为不修改；声明了 `edits` 但结构非法（缺字段、非整数行列、行列 < 1、end 早于 start、超限）整批作废。
+- 宿主把 edits 按区间从后往前应用；任一区间越界（行/列超出文档）或区间彼此重叠，**整批放弃、不做部分写入**；写入前校验 `documentVersion` 是否仍等于当前版本，过期返回失败。编辑器浮层/离开后找不到会话则 `NO_SESSION`。
+- 失败时界面提示 `plugin_runtime_failed`；成功时若返回 `message` 会以 Toast 展示。
+- 这套 edits 只对 `editor.selection.menu` 的动作入口生效；其他槽位动作返回 `edits` 会被忽略（`onEdits` 未提供时视为失败提示）。
 
 ## 抽屉外壳（sheet）
 

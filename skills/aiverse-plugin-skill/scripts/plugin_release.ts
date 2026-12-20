@@ -100,6 +100,9 @@ export const FILE_LIMITS = {
 	icon: 256 * 1024,
 	grammar: 2 * 1024 * 1024,
 	completion: 512 * 1024,
+	theme: 128 * 1024,
+	themeIcon: 256 * 1024,
+	themeBackground: 4 * 1024 * 1024,
 };
 
 const TOP_LEVEL_KEYS = new Set([
@@ -129,8 +132,10 @@ const CONTRIBUTION_KEYS = new Set([
 	"hooks",
 	"mcp",
 	"sessionSources",
+	"sessions",
 	"executionBackends",
 	"workflows",
+	"themes",
 	"shizuku",
 	"ssh",
 	"overlay",
@@ -164,6 +169,17 @@ const UI_ENTRY_KEYS = new Set([
 const UI_ENTRY_WHEN_KEYS = new Set(["extensions", "filenames"]);
 const WORKSPACE_TOOL_KEYS = new Set(["id", "title", "description", "icon", "category", "pageFile"]);
 const SESSION_SOURCE_KEYS = new Set(["id", "title", "handlers"]);
+const SESSIONS_KEYS = new Set(["id", "title", "description", "handlers"]);
+const SESSIONS_HANDLER_KEYS = new Set([
+	"refresh",
+	"readMessages",
+	"createSession",
+	"deleteSession",
+	"renameSession",
+	"pinSession",
+	"watchMessages",
+	"readAttachment",
+]);
 const SESSION_SOURCE_HANDLER_KEYS = new Set([
 	"listSessions",
 	"readSession",
@@ -257,6 +273,15 @@ const DATA_ONLY_SLOTS = new Set(["backup.data"]);
 /** 宿主支持的 hook 事件；与 PluginHookEvents 一一对应。 */
 export const HOOK_EVENTS = [
 	"app.started",
+	"app.foreground.changed",
+	"workspace.changed",
+	"chat.session.created",
+	"chat.session.selected",
+	"chat.model.changed",
+	"chat.mode.changed",
+	"chat.messages.changed",
+	"chat.approval.changed",
+	"chat.message.display",
 	"agent.run.started",
 	"agent.run.finished",
 	"agent.request.started",
@@ -276,7 +301,7 @@ export const HOOK_EVENTS = [
 	"backup.import.finished",
 ] as const;
 
-const TRANSFORM_EVENTS = new Set(["agent.tool.before", "agent.tool.after", "agent.http.before"]);
+const TRANSFORM_EVENTS = new Set(["agent.tool.before", "agent.tool.after", "agent.http.before", "chat.message.display"]);
 const REVIEW_EVENTS = new Set(["agent.permission.review"]);
 const BACKUP_EVENTS = new Set(["backup.export.before", "backup.import.finished"]);
 
@@ -329,6 +354,7 @@ const MAX_LANGUAGE_SERVERS = 16;
 const MAX_PROVIDERS = 64;
 const MAX_EXECUTION_BACKENDS = 32;
 const MAX_WORKFLOWS = 32;
+const MAX_SESSIONS = 32;
 const MAX_OVERLAY_SURFACES = 3;
 const MAX_PICKER_OPTIONS = 20;
 
@@ -916,10 +942,14 @@ class Validator {
 		if (workspaceTools) contributes.workspaceTools = workspaceTools;
 		const sessionSources = this.readSessionSources(value.sessionSources);
 		if (sessionSources) contributes.sessionSources = sessionSources;
+		const sessions = this.readSessions(value.sessions);
+		if (sessions) contributes.sessions = sessions;
 		const executionBackends = this.readExecutionBackends(value.executionBackends);
 		if (executionBackends) contributes.executionBackends = executionBackends;
 		const workflows = this.readWorkflows(value.workflows);
 		if (workflows) contributes.workflows = workflows;
+		const themes = this.readRefList(value.themes, "contributes.themes", ".json");
+		if (themes) contributes.themes = themes;
 		const shizuku = this.readPurposeObject(value.shizuku, "contributes.shizuku");
 		if (shizuku) contributes.shizuku = shizuku;
 		const ssh = this.readPurposeObject(value.ssh, "contributes.ssh");
@@ -949,6 +979,7 @@ class Validator {
 			(Array.isArray(contributes.tools) && contributes.tools.length > 0) ||
 			(Array.isArray(contributes.hooks) && contributes.hooks.length > 0) ||
 			(Array.isArray(contributes.sessionSources) && contributes.sessionSources.length > 0) ||
+			(Array.isArray(contributes.sessions) && contributes.sessions.length > 0) ||
 			(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
 			(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
 			(Array.isArray(contributes.uiEntries) &&
@@ -958,7 +989,7 @@ class Validator {
 			this.err(
 				"FIELD_MISSING",
 				"runtime",
-				"声明了 tools / hooks / sessionSources / executionBackends / workflows 或带 handler 的 uiEntries，但没有 runtime",
+				"声明了 tools / hooks / sessionSources / sessions / executionBackends / workflows 或带 handler 的 uiEntries，但没有 runtime",
 			);
 		}
 
@@ -1580,6 +1611,84 @@ class Validator {
 			if (id && title?.ok && normalizedHandlers.listSessions && normalizedHandlers.readSession) {
 				seen.add(id);
 				result.push({ id, title: title.value, handlers: normalizedHandlers });
+			}
+		});
+		return ok ? result : null;
+	}
+
+	/** 与解析器 `readExternalSessions` 一致：新版 contributes.sessions（上限 32、readMessages 必填）。 */
+	readSessions(value: unknown): Record<string, unknown>[] | null {
+		if (value === undefined) return [];
+		if (!Array.isArray(value)) {
+			this.invalid("contributes.sessions", "必须是数组");
+			return null;
+		}
+		if (value.length > MAX_SESSIONS) {
+			this.invalid("contributes.sessions", `最多 ${MAX_SESSIONS} 项`);
+			return null;
+		}
+		const result: Record<string, unknown>[] = [];
+		const seen = new Set<string>();
+		let ok = true;
+		value.forEach((item, index) => {
+			const itemPath = `contributes.sessions[${index}]`;
+			if (!lintIsObject(item)) {
+				this.invalid(itemPath);
+				ok = false;
+				return;
+			}
+			this.rejectUnknownKeys(item, SESSIONS_KEYS, itemPath);
+			const id = typeof item.id === "string" && LOCAL_ID.test(item.id) ? item.id : null;
+			const title = item.title === undefined ? null : this.readLocalized(item.title, `${itemPath}.title`, MAX_NAME);
+			const description =
+				item.description === undefined
+					? { ok: true as const, value: "" }
+					: this.readLocalized(item.description, `${itemPath}.description`, MAX_DESCRIPTION);
+			let handlers: Record<string, string> = {};
+			if (item.handlers === undefined || !lintIsObject(item.handlers)) {
+				this.invalid(`${itemPath}.handlers`);
+				ok = false;
+			} else {
+				this.rejectUnknownKeys(item.handlers, SESSIONS_HANDLER_KEYS, `${itemPath}.handlers`);
+				for (const key of SESSIONS_HANDLER_KEYS) {
+					const raw = item.handlers[key as keyof typeof item.handlers];
+					if (raw === undefined) continue;
+					if (typeof raw !== "string" || !HANDLER_NAME.test(raw)) {
+						this.invalid(`${itemPath}.handlers.${key}`);
+						ok = false;
+						continue;
+					}
+					handlers[key] = raw;
+				}
+			}
+			if (!id) {
+				this.invalid(`${itemPath}.id`);
+				ok = false;
+			}
+			if (!title || !title.ok) {
+				this.invalid(`${itemPath}.title`);
+				ok = false;
+			}
+			if (!description.ok) {
+				this.invalid(`${itemPath}.description`);
+				ok = false;
+			}
+			if (!handlers.readMessages) {
+				this.invalid(`${itemPath}.handlers.readMessages`, "新版会话源必须提供 readMessages");
+				ok = false;
+			}
+			if (id && seen.has(id)) {
+				this.err("DUPLICATE_ID", `contributes.sessions.${id}`, "同一类型内 id 重复");
+				ok = false;
+			}
+			if (id && title?.ok && description.ok && handlers.readMessages) {
+				seen.add(id);
+				result.push({
+					id,
+					title: title.value,
+					...(description.value ? { description: description.value } : {}),
+					handlers,
+				});
 			}
 		});
 		return ok ? result : null;
@@ -2435,6 +2544,8 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 	const needs11 =
 		(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
 		(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
+		(Array.isArray(contributes.sessions) && contributes.sessions.length > 0) ||
+		(Array.isArray(contributes.themes) && contributes.themes.length > 0) ||
 		(Array.isArray(contributes.languages) && contributes.languages.length > 0) ||
 		(Array.isArray(contributes.completions) && contributes.completions.length > 0) ||
 		(Array.isArray(contributes.languageServers) && contributes.languageServers.length > 0) ||
@@ -2445,7 +2556,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 			"API_RANGE_TOO_LOW",
 			"engines.pluginApi",
 			"使用了 1.1.0 才有的能力，建议把 pluginApi 提到 ^1.1.0",
-			"旧版宿主会把 executionBackends / workflows / languages / completions / languageServers / when 当作未知字段拒绝安装",
+			"旧版宿主会把 executionBackends / workflows / sessions / themes / languages / completions / languageServers / when 当作未知字段拒绝安装",
 		);
 	}
 	const hasProvider = Array.isArray(contributes.providers) && contributes.providers.length > 0;
@@ -2462,7 +2573,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
  * 文件与包审计
  * ------------------------------------------------------------------ */
 
-type FileRef = { path: string; limit: number; kind: string; jsonCheck?: "schema" | "mcp" | "completion" };
+type FileRef = { path: string; limit: number; kind: string; jsonCheck?: "schema" | "mcp" | "completion" | "theme" };
 
 function collectFileRefs(manifest: NormalizedManifest): FileRef[] {
 	const refs: FileRef[] = [];
@@ -2498,6 +2609,9 @@ function collectFileRefs(manifest: NormalizedManifest): FileRef[] {
 	for (const item of contributes.workspaceTools ?? []) {
 		refs.push({ path: String(item.pageFile), limit: FILE_LIMITS.page, kind: "page" });
 	}
+	for (const item of contributes.themes ?? []) {
+		refs.push({ path: String(item.file), limit: FILE_LIMITS.theme, kind: "theme", jsonCheck: "theme" });
+	}
 	for (const item of contributes.uiEntries ?? []) {
 		if (item.page) refs.push({ path: String(item.page), limit: FILE_LIMITS.page, kind: "page" });
 	}
@@ -2511,7 +2625,7 @@ function collectFileRefs(manifest: NormalizedManifest): FileRef[] {
 	return refs;
 }
 
-function checkJsonContent(filePath: string, ref: FileRef, errors: Issue[], warnings: Issue[]): void {
+function checkJsonContent(filePath: string, ref: FileRef, dir: string, errors: Issue[], warnings: Issue[]): void {
 	let text: string;
 	try {
 		text = readFileSync(filePath, "utf8");
@@ -2564,6 +2678,188 @@ function checkJsonContent(filePath: string, ref: FileRef, errors: Issue[], warni
 			seen.add(word);
 		}
 	}
+	if (ref.jsonCheck === "theme") checkThemeSpec(parsed, ref, dir, errors);
+}
+
+const THEME_COLOR = /^#[0-9a-fA-F]{6}$/;
+const THEME_ICON_KEY = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
+const THEME_EDITOR_COLORS = [
+	"background", "foreground", "comment", "string", "keyword", "number",
+	"function", "type", "variable", "constant", "operator",
+];
+
+function themeColorLuminance(hex: string): number {
+	const channels = [1, 3, 5].map((start) => {
+		const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+		return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+	});
+	return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function checkThemeAsset(dir: string, relative: string, extensions: string[], limit: number): string | null {
+	if (
+		typeof relative !== "string" || relative.length < 1 || relative.length > 200 ||
+		relative.includes("\\") || /[\u0000-\u001f\u007f]/.test(relative)
+	) return "资产路径不安全";
+	const parts = relative.split("/");
+	if (parts.length > 8 || parts.some((part) => part === "" || part === "." || part === "..")) return "资产路径不安全";
+	const target = path.resolve(dir, relative);
+	const root = path.resolve(dir);
+	if (target !== root && !target.startsWith(root + path.sep)) return "资产路径逃出插件目录";
+	if (!extensions.includes(path.extname(target).slice(1).toLowerCase())) return `资产扩展名必须是 ${extensions.join(" / ")}`;
+	try {
+		const stats = statSync(target);
+		if (!stats.isFile() || stats.size < 1 || stats.size > limit) return "资产不存在、为空或超过大小上限";
+	} catch {
+		return "资产文件不存在";
+	}
+	return null;
+}
+
+function checkThemeSpec(parsed: unknown, ref: FileRef, dir: string, errors: Issue[]): void {
+	const fail = (message: string) => errors.push({ code: "CONTENT_INVALID", path: ref.path, message: `主题包：${message}` });
+	if (!lintIsObject(parsed)) {
+		fail("必须是 JSON 对象");
+		return;
+	}
+	const allowed = new Set(["schemaVersion", "name", "app", "icons", "iconColors", "terminal", "editor", "background"]);
+	for (const key of Object.keys(parsed)) if (!allowed.has(key)) fail(`不支持的字段 ${key}`);
+	if (parsed.schemaVersion !== 1) fail("schemaVersion 必须为 1");
+	if (typeof parsed.name !== "string" || !parsed.name.trim() || parsed.name.length > 80 || /[\u0000-\u001f\u007f]/.test(parsed.name)) {
+		fail("name 必须是 1–80 字符且无控制字符");
+	}
+	const checkColors = (obj: unknown, keys: string[] | null, label: string) => {
+		if (!lintIsObject(obj)) {
+			fail(`${label} 必须是对象`);
+			return false;
+		}
+		if (keys) {
+			for (const key of keys) {
+				if (typeof obj[key] !== "string" || !THEME_COLOR.test(obj[key] as string)) fail(`${label}.${key} 必须是 #RRGGBB`);
+				else if (key === "background") {
+					const lum = themeColorLuminance(obj[key] as string);
+					if (label.includes("light") && lum < 0.5) fail(`${label}.background 亮度必须 ≥ 0.5`);
+					if (label.includes("dark") && lum >= 0.5) fail(`${label}.background 亮度必须 < 0.5`);
+				}
+			}
+		} else {
+			for (const [key, value] of Object.entries(obj)) {
+				if (typeof value !== "string" || !THEME_COLOR.test(value)) fail(`${label}.${key} 必须是 #RRGGBB`);
+			}
+		}
+		return true;
+	};
+	let supplies = false;
+	if (parsed.app !== undefined) {
+		supplies = true;
+		if (!lintIsObject(parsed.app)) fail("app 必须是对象");
+		else {
+			const seeds = ["primary", "secondary", "tertiary", "background", "surface", "surfaceVariant", "onSurface", "onSurfaceVariant", "outline", "outlineVariant"];
+			for (const mode of ["light", "dark"]) {
+				if (!lintIsObject(parsed.app[mode])) fail(`app.${mode} 必须是对象`);
+				else checkColors(parsed.app[mode], seeds, `app.${mode}`);
+			}
+		}
+	}
+	if (parsed.icons !== undefined) {
+		if (!lintIsObject(parsed.icons)) fail("icons 必须是对象");
+		else {
+			const entries = Object.entries(parsed.icons);
+			if (entries.length > 0) supplies = true;
+			if (entries.length > 256) fail("icons 最多 256 项");
+			for (const [key, icon] of entries) {
+				if (key.length > 80 || !THEME_ICON_KEY.test(key)) fail(`icons.${key} 键名不合法`);
+				if (!lintIsObject(icon)) {
+					fail(`icons.${key} 必须是对象`);
+					continue;
+				}
+				for (const field of ["file", "lightColor", "darkColor"]) {
+					if (icon[field] !== undefined && typeof icon[field] !== "string") fail(`icons.${key}.${field} 必须是字符串`);
+				}
+				if (icon.file === undefined && icon.lightColor === undefined && icon.darkColor === undefined) fail(`icons.${key} 至少要 file / lightColor / darkColor 之一`);
+				for (const field of ["lightColor", "darkColor"]) {
+					if (icon[field] !== undefined && !THEME_COLOR.test(icon[field] as string)) fail(`icons.${key}.${field} 必须是 #RRGGBB`);
+				}
+				if (typeof icon.file === "string") {
+					const problem = checkThemeAsset(dir, icon.file, ["png", "webp"], FILE_LIMITS.themeIcon);
+					if (problem) fail(`icons.${key}.file ${problem}`);
+				}
+			}
+		}
+	}
+	if (parsed.iconColors !== undefined) {
+		if (!lintIsObject(parsed.iconColors)) fail("iconColors 必须是对象");
+		else {
+			const modes = ["light", "dark"].filter((mode) => parsed.iconColors[mode] !== undefined);
+			if (modes.length === 0) fail("iconColors 至少要有 light 或 dark");
+			else supplies = true;
+			for (const mode of modes) {
+				const group = parsed.iconColors[mode];
+				if (!lintIsObject(group)) fail(`iconColors.${mode} 必须是对象`);
+				else {
+					if (Object.keys(group).length === 0) fail(`iconColors.${mode} 不能为空`);
+					for (const [key, value] of Object.entries(group)) {
+						if (!["normal", "muted", "selected"].includes(key)) fail(`iconColors.${mode}.${key} 不支持`);
+						else if (typeof value !== "string" || !THEME_COLOR.test(value)) fail(`iconColors.${mode}.${key} 必须是 #RRGGBB`);
+					}
+				}
+			}
+		}
+	}
+	if (parsed.terminal !== undefined) {
+		supplies = true;
+		if (!lintIsObject(parsed.terminal)) fail("terminal 必须是对象");
+		else {
+			for (const key of ["background", "foreground", "cursor"]) {
+				if (typeof parsed.terminal[key] !== "string" || !THEME_COLOR.test(parsed.terminal[key] as string)) fail(`terminal.${key} 必须是 #RRGGBB`);
+			}
+			const ansi = parsed.terminal.ansi;
+			if (!Array.isArray(ansi) || ansi.length !== 16) fail("terminal.ansi 必须恰好 16 个颜色");
+			else ansi.forEach((color, index) => {
+				if (typeof color !== "string" || !THEME_COLOR.test(color)) fail(`terminal.ansi[${index}] 必须是 #RRGGBB`);
+			});
+		}
+	}
+	if (parsed.editor !== undefined) {
+		supplies = true;
+		if (!lintIsObject(parsed.editor)) fail("editor 必须是对象");
+		else {
+			const modes = ["light", "dark"].filter((mode) => parsed.editor[mode] !== undefined);
+			if (modes.length === 0) fail("editor 至少要有 light 或 dark");
+			for (const mode of modes) {
+				const palette = parsed.editor[mode];
+				if (!lintIsObject(palette)) {
+					fail(`editor.${mode} 必须是对象`);
+					continue;
+				}
+				for (const key of [...THEME_EDITOR_COLORS, "selection"]) {
+					if (key === "selection" && palette[key] === undefined) continue;
+					if (typeof palette[key] !== "string" || !THEME_COLOR.test(palette[key] as string)) fail(`editor.${mode}.${key} 必须是 #RRGGBB`);
+				}
+				if (typeof palette.background === "string" && THEME_COLOR.test(palette.background)) {
+					const lum = themeColorLuminance(palette.background);
+					if (mode === "light" && lum < 0.5) fail("editor.light.background 亮度必须 ≥ 0.5");
+					if (mode === "dark" && lum >= 0.5) fail("editor.dark.background 亮度必须 < 0.5");
+				}
+			}
+		}
+	}
+	if (parsed.background !== undefined) {
+		supplies = true;
+		if (!lintIsObject(parsed.background)) fail("background 必须是对象");
+		else {
+			if (typeof parsed.background.file !== "string") fail("background.file 必须是字符串");
+			else {
+				const problem = checkThemeAsset(dir, parsed.background.file, ["png", "webp", "jpg", "jpeg"], FILE_LIMITS.themeBackground);
+				if (problem) fail(`background.file ${problem}`);
+			}
+			if (parsed.background.opacity !== undefined) {
+				const opacity = parsed.background.opacity;
+				if (typeof opacity !== "number" || !Number.isFinite(opacity) || opacity < 0 || opacity > 0.2) fail("background.opacity 必须在 0–0.2");
+			}
+		}
+	}
+	if (!supplies) fail("至少要提供 app / icons / iconColors / terminal / editor / background 之一");
 }
 
 function walkPackage(dir: string): { files: { path: string; bytes: number }[]; skipped: string[] } {
@@ -2788,7 +3084,7 @@ export function lintPlugin(target: string, options: LintPathOptions = {}): LintR
 					});
 					continue;
 				}
-				if (ref.jsonCheck) checkJsonContent(filePath, ref, errors, warnings);
+				if (ref.jsonCheck) checkJsonContent(filePath, ref, dir, errors, warnings);
 			}
 			const statsInfo = auditPackage(dir, errors, warnings, notes);
 			return {

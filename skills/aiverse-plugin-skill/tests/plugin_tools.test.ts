@@ -395,3 +395,113 @@ test("fixture 目录里的文件都被正确统计", () => {
 	assert.ok(files.length >= 6);
 	assert.match(readFileSync(path.join(helloDir, "dist", "main.js"), "utf8"), /tools\.echo/);
 });
+
+/* ------------------------------------------------------------------ *
+ * 30e456a 新增：sessions / themes / 新 Hook 事件
+ * ------------------------------------------------------------------ */
+
+test("sessions：合法声明、必填 readMessages、未知字段与数量上限", () => {
+	const ok = baseManifest();
+	ok.contributes.sessions = [
+		{
+			id: "remote",
+			title: { default: "Remote", "zh-CN": "远程" },
+			description: "可选说明",
+			handlers: { refresh: "sessions.refresh", readMessages: "sessions.read", watchMessages: "sessions.watch" },
+		},
+	];
+	const okResult = lintManifest(ok);
+	assert.equal(okResult.errors.length, 0, JSON.stringify(okResult.errors));
+	assert.equal((okResult.manifest!.contributes as any).sessions[0].handlers.readMessages, "sessions.read");
+
+	const missing = baseManifest();
+	missing.contributes.sessions = [{ id: "remote", title: "Remote", handlers: { refresh: "sessions.refresh" } }];
+	const missingResult = lintManifest(missing);
+	assert.ok(missingResult.errors.some((issue) => issue.path === "contributes.sessions[0].handlers.readMessages"));
+
+	const extra = baseManifest();
+	extra.contributes.sessions = [{ id: "remote", title: "Remote", bogus: 1, handlers: { readMessages: "sessions.read" } }];
+	assert.ok(lintManifest(extra).errors.some((issue) => issue.code === "UNSUPPORTED_FIELD" && issue.path.endsWith(".bogus")));
+
+	const duplicate = baseManifest();
+	duplicate.contributes.sessions = [
+		{ id: "remote", title: "One", handlers: { readMessages: "sessions.read" } },
+		{ id: "remote", title: "Two", handlers: { readMessages: "sessions.read" } },
+	];
+	assert.ok(lintManifest(duplicate).errors.some((issue) => issue.code === "DUPLICATE_ID"));
+
+	const noRuntime = baseManifest();
+	delete noRuntime.runtime;
+	noRuntime.contributes = { sessions: [{ id: "remote", title: "Remote", handlers: { readMessages: "sessions.read" } }] };
+	assert.ok(lintManifest(noRuntime).errors.some((issue) => issue.code === "FIELD_MISSING" && issue.path === "runtime"));
+
+	const tooMany = baseManifest();
+	tooMany.contributes.sessions = Array.from({ length: 33 }, (_, index) => ({
+		id: `s${index}`,
+		title: "Remote",
+		handlers: { readMessages: "sessions.read" },
+	}));
+	assert.ok(lintManifest(tooMany).errors.some((issue) => issue.code === "FIELD_INVALID" && issue.path === "contributes.sessions"));
+});
+
+test("themes：不需要 runtime，纯主题插件可安装且校验 JSON 规格与资产", () => {
+	const manifest = baseManifest();
+	delete manifest.runtime;
+	manifest.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
+	const themeSpec = {
+		schemaVersion: 1,
+		name: "Midnight",
+		app: {
+			light: {
+				primary: "#6750A4", secondary: "#625B71", tertiary: "#7D5260", background: "#FFFBFE", surface: "#FFFBFE",
+				surfaceVariant: "#E7E0EC", onSurface: "#1C1B1F", onSurfaceVariant: "#49454F", outline: "#79747E", outlineVariant: "#CAC4D0",
+			},
+			dark: {
+				primary: "#D0BCFF", secondary: "#CCC2DC", tertiary: "#EFB8C8", background: "#1C1B1F", surface: "#1C1B1F",
+				surfaceVariant: "#49454F", onSurface: "#E6E1E5", onSurfaceVariant: "#CAC4D0", outline: "#938F99", outlineVariant: "#49454F",
+			},
+		},
+		background: { file: "assets/bg.png", opacity: 0.15 },
+	};
+	const dir = writePlugin(manifest, {
+		"themes/midnight.json": JSON.stringify(themeSpec),
+		"assets/bg.png": "fake-png-bytes",
+	});
+	const result = lintPlugin(dir);
+	assert.equal(result.ok, true, JSON.stringify(result.errors));
+	assert.equal(result.errors.length, 0);
+
+	const bad = baseManifest();
+	delete bad.runtime;
+	bad.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
+	const badDir = writePlugin(bad, {
+		"themes/midnight.json": JSON.stringify({
+			schemaVersion: 1,
+			name: "Bad",
+			app: { ...themeSpec.app, light: { ...themeSpec.app.light, background: "#000000" } },
+			background: { file: "assets/missing.png", opacity: 0.5 },
+		}),
+	});
+	const badResult = lintPlugin(badDir);
+	assert.ok(badResult.errors.some((issue) => issue.code === "CONTENT_INVALID" && /亮度/.test(issue.message)));
+	assert.ok(badResult.errors.some((issue) => issue.code === "CONTENT_INVALID" && /资产文件不存在/.test(issue.message)));
+	assert.ok(badResult.errors.some((issue) => issue.code === "CONTENT_INVALID" && /opacity/.test(issue.message)));
+});
+
+test("hooks：新事件被接受，chat.message.display 必须是 transform", () => {
+	const manifest = baseManifest();
+	manifest.contributes.hooks = [
+		{ id: "fg", event: "app.foreground.changed", handler: "hooks.fg" },
+		{ id: "ws", event: "workspace.changed", handler: "hooks.ws" },
+		{ id: "display", event: "chat.message.display", handler: "hooks.display", mode: "transform" },
+		{ id: "approval", event: "chat.approval.changed", handler: "hooks.approval" },
+	];
+	const result = lintManifest(manifest);
+	assert.equal(result.errors.length, 0, JSON.stringify(result.errors));
+
+	const wrongMode = baseManifest();
+	wrongMode.contributes.hooks = [{ id: "display", event: "chat.message.display", handler: "hooks.display" }];
+	const issue = lintManifest(wrongMode).errors.find((item) => item.path === "contributes.hooks[0].mode");
+	assert.ok(issue);
+	assert.match(issue?.message ?? "", /transform/);
+});

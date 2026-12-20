@@ -91,12 +91,13 @@
 
 ### 推送界面状态：`host.sessionSource.*` / `host.sessions.*`
 
-两套方法名都指向同一实现，且都会校验 `sourceId` 必须是本插件已启用的 `sessionSources` **或** `sessions` 条目（`sourceKey` 也接受，取最后一段）：
+两套方法名都落到同一来源注册表，且都会校验 `sourceId` 必须是本插件已启用的 `sessionSources` **或** `sessions` 条目（`sourceKey` 也接受，取最后一段）；区别在于 `host.sessions.upsert` 是增量新增 / 覆盖，`host.sessions.replaceAll` 才与 `host.sessionSource.setSessions` 一样整体替换：
 
 | 方法 | 入参 | 说明 |
 |---|---|---|
-| `host.sessions.upsert` / `replaceAll` / `host.sessionSource.setSessions` | `{sourceId, sessions \| items}` | 整体替换该来源的会话列表，单项最多 1000 条；等价实现 |
-| `host.sessions.remove` | `{sourceId, sessionIds}` | 移除指定 sessionId |
+| `host.sessions.upsert` | `{sourceId, sessions \| items}` | 按 `sessionId` 增量新增 / 覆盖指定会话，其它已有会话保留；单项最多 1000 条；返回 `{ok, count}` |
+| `host.sessions.replaceAll` / `host.sessionSource.setSessions` | `{sourceId, sessions \| items}` | 整体替换该来源的会话列表，单项最多 1000 条；返回 `{ok, count}` |
+| `host.sessions.remove` | `{sourceId, sessionIds}` | 移除指定 sessionId；返回 `{ok, count}` |
 | `host.sessions.setLoading` / `host.sessionSource.setLoading` | `{sourceId, loading}` | 来源加载态 |
 | `host.sessions.setError` / `host.sessionSource.setError` | `{sourceId, error}` | 来源错误文案（≤ 1000 字符） |
 | `host.sessions.setThinking` / `host.sessionSource.setThinking` | `{sourceId, sessionId, visible, text?}` | 「正在思考」文案（≤ 200，缺省「…」） |

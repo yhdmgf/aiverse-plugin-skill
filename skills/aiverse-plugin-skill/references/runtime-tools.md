@@ -125,7 +125,7 @@ export const tools: Record<string, PluginHandler> = {
 | `emitWorkflowEvent(turnId, event)` | 以 `workflow.event` 通知发送一个工作流事件 |
 | `log(message)` | 写 stderr，转入应用日志 |
 | `workspaces.upsert/set/remove(backendId, …)` | `host.workspaces.*` 的类型化封装 |
-| `sessions.upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion` | `host.sessions.*` 类型化封装 |
+| `sessions.upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion` | `host.sessions.*` 类型化封装（`upsert` 按 `sessionId` 增量新增/覆盖，`replaceAll` 整体替换） |
 | `workflows.readAttachment(attachmentId, turnId, options?)` | 工作流附件分块读取封装 |
 | `sessionSource.setMessages(options)` / `pushEvent(options)` | 旧版会话源推送封装 |
 | `createEventCoalescer(options)` | 按 key + 时间窗合并高频 `emit` 事件 |

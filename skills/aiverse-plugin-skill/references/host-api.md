@@ -1,8 +1,8 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 本次已同步端口、`setDraft`、登录与工作区等新签名。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询与工作区等最新签名。
 
-错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
+错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`。
 
 ## 路径与数据目录
 
@@ -31,7 +31,7 @@
 |---|---|---|
 | `host.bash` | `command`（≤ 4000 字符）, `timeout?` | 默认 30 秒，1–300 秒；返回 `{output, exitCode, truncated}` |
 | `host.terminal.run` | `command`, `title?` | 新建共享终端标签，页面关闭不停止 |
-| `host.terminal.poll` | `tabId`, `offset` | 只保留最近 128 KiB |
+| `host.terminal.poll` | `tabId`, `offset` | 只保留最近 128 KiB；返回 `{output, offset, state, exitCode?, truncated}`，`state` 为 `running` / `finished` / `cancelled`，命令结束后返回真实 `exitCode`（被 `terminal.stop` 中断为 `cancelled`），输出中宿主追加的退出标记行会被剥离 |
 | `host.terminal.write` | `tabId`, `text`, `appendNewline?` | 文本 ≤ 4000 字符 |
 | `host.terminal.stop` | `tabId` | Ctrl-C，2 秒未退则关闭 |
 | `host.terminal.close` | `tabId` | 关闭标签 |
@@ -47,7 +47,7 @@
 
 ## 端口映射（3）
 
-`host.ports.forward`（`requestedPort`, `targetHost?`, `targetPort?`）→ `{localPort}`；`host.ports.close` 接受 `port` 或 `requestedPort` → `{closed}`；`host.ports.list` → `[{requestedPort, localPort}]`。进程退出时全部回收。
+`host.ports.forward` 接受官方形状 `{ port, localPort?, host? }`（`port` 为服务器侧目标端口 1–65535，默认 `host` 为 `127.0.0.1`，`localPort` 是期望的手机侧端口，实际以返回为准），兼容旧字段 `requestedPort` / `targetHost` / `targetPort`；返回 `{ id, localPort, remoteHost, remotePort, url, direct }`（`url = http://127.0.0.1:<localPort>`，`direct` 当前恒为 `false`），并附带旧字段 `requestedPort` / `targetHost` / `targetPort`。同一插件对同一 `host:port` 重复 `forward` 会复用已有映射。`host.ports.close` 用 `{ id }` 关闭（兼容旧字段 `port` / `requestedPort`）→ `{ closed }`；`host.ports.list` → 上述完整映射对象数组。仅绑定 `127.0.0.1`，进程退出时全部回收。
 
 ## 聊天与会话 `host.chat.*`（18）
 
@@ -112,7 +112,7 @@
 
 `host.sessionSource.setSessions`、`setMessages`、`pushEvent`、`setLoading`、`setError`、`setThinking`。
 
-旧命名 `host.sessions.upsert`、`replaceAll`、`remove`、`setLoading`、`setError`、`setThinking` 行为完全一致；两套命名都同时支持旧版 `sessionSources` 与新版 `sessions` 来源（`sourceId` 或 `sourceKey`，取最后一段匹配）。参数与限制见 [sessions.md](sessions.md)。
+`host.sessions.upsert` 按 `sessionId` 增量新增或覆盖指定会话（其它已有会话保留，单项最多 1000 条，返回 `{ok, count}`）；`host.sessions.replaceAll` 才是整体替换，等价于 `host.sessionSource.setSessions`；`host.sessions.remove`、`setLoading`、`setError`、`setThinking` 与 `host.sessionSource.*` 对应方法一致。两套命名都同时支持旧版 `sessionSources` 与新版 `sessions` 来源（`sourceId` 或 `sourceKey`，取最后一段匹配）。参数与限制见 [sessions.md](sessions.md)。
 
 SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion`）与 `sessionSource`（`setMessages/pushEvent`）；`workspaces` 辅助对象对应下面的 `host.workspaces.*`；`workflows.readAttachment` 对应下面的附件读取。
 

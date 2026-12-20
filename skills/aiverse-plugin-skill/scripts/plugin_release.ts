@@ -93,7 +93,10 @@ export const PACKAGE_LIMITS = {
 export const FILE_LIMITS = {
 	manifest: 256 * 1024,
 	runtime: 2 * 1024 * 1024,
-	page: 2 * 1024 * 1024,
+	/** configPage / uiEntries.page / overlay 页面：512 KiB */
+	page: 512 * 1024,
+	/** workspaceTools.pageFile：2 MiB */
+	workspaceToolPage: 2 * 1024 * 1024,
 	schema: 256 * 1024,
 	content: 512 * 1024,
 	mcp: 256 * 1024,
@@ -2562,9 +2565,9 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 	const hasProvider = Array.isArray(contributes.providers) && contributes.providers.length > 0;
 	if (hasProvider) {
 		validator.note(
-			"PROVIDERS_MANIFEST_DEPRECATED",
+			"PROVIDERS_MANIFEST",
 			"contributes.providers",
-			"官网当前文档称清单 providers 已移除，但本仓库解析器仍接受；新插件优先用运行时 host.providers.register",
+			"清单 providers 仍被接受，但 format 只允许 openai；anthropic / gemini 等请用运行时 host.providers.register",
 		);
 	}
 }
@@ -2607,7 +2610,7 @@ function collectFileRefs(manifest: NormalizedManifest): FileRef[] {
 		refs.push({ path: String(item.grammar), limit: FILE_LIMITS.grammar, kind: "grammar" });
 	}
 	for (const item of contributes.workspaceTools ?? []) {
-		refs.push({ path: String(item.pageFile), limit: FILE_LIMITS.page, kind: "page" });
+		refs.push({ path: String(item.pageFile), limit: FILE_LIMITS.workspaceToolPage, kind: "page" });
 	}
 	for (const item of contributes.themes ?? []) {
 		refs.push({ path: String(item.file), limit: FILE_LIMITS.theme, kind: "theme", jsonCheck: "theme" });

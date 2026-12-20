@@ -7,7 +7,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `30e456a`）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/` 与 `plugins/sdk` 为准**；官网文档可能滞后，不要用文档站覆盖本指南里的源码结论。
+适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `1098c9f`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网文档存在少量滞后或矛盾，见文末「官网 docs-site 与源码的已知差异」。
 
 ## 模块参考文档
 
@@ -210,6 +210,19 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - [ ] 所有需要单独授权的贡献（Shizuku、SSH、浮层、备份、模型）都写了 `purpose`。
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
 - [ ] 包里没有 `node_modules`、`.git`、测试数据、真实 Key。
+
+## 官网 docs-site 与源码的已知差异（2026-12-21 对照）
+
+- `manifest.md` 的 runtime 必填段落漏了 `sessions`（源码 `needsRuntime` 包含它）；插件 id 规则写「仅小写字母数字连字符」，源码第二段允许 Unicode 与 `_`。
+- `manifest.md` 的 `executionBackends` 写「`projectConfigLocation: workspaceDir` 时 `isRemoteEnvironment` 必须为 false」，源码未校验该组合。
+- `packaging.md` 写「页面 HTML 2 MiB」、`manifest.md` 写 completions 词表 256 KiB；源码 `PluginContent` 里 configPage / uiEntries / overlay 页面与 completions 都是 512 KiB（`MAX_CONTENT_BYTES`），只有 `workspaceTools.pageFile` 是 2 MiB（`MAX_PAGE_BYTES`）。
+- `hooks.md` 称 `chat.message.display` 兼容 `{ text }` 整段展示文本，源码 `parseChatDisplay` 只认 `replacements` 数组；`backup.data` 槽位源码只做清单校验，没有任何页面渲染它。
+- `tools-runtime.md` 把 `host.ports.forward` 写成 `{port, host?, localPort?}` → `{id, localPort, remoteHost, remotePort, url, direct}`，源码实际是 `{requestedPort, targetHost?, targetPort?}` → `{localPort}`、`list` 返回 `[{requestedPort, localPort}]`（`host-api.md` 写对了，两页矛盾；SDK `host.d.ts` 也停留在旧签名）。
+- SDK `host.d.ts` 还缺 `host.chat.setDraft` 的 `at: "cursor"`、`host.webview.login` 的 `localStorageKeys` / `userAgent`（宿主均已实现）。
+- `binary-ipc.md` / `sdk.md` 写 `githubUrl(url, mirror?)` 有第二参，SDK 源码只有 `githubUrl(url)`。
+- `start.md` / `sdk.md` / `packaging.md` 仍写 `aiverseRules` 有 `packages/`、`sources/`、`icons/`、`validate_packages.py`、`validate_sources.py`、`api.aivapp.cn/upload`；实际仓库只有 `index.json`、`schema/`、`scripts/validate_index.py` 等，提 PR 只能改 `index.json`。
+- `page.md` 称页面与进程方法一一对应，但 `host.chat.setModel` 没有 `aicode.chat` 页面封装（页面 17 个、进程 18 个）。
+- App 索引解析器的 `tags` 只认 8 个值（未知归一为 `other`），`aiverseRules/schema/index.schema.json` 多一个 `editor`；索引字段名是 `min_plugin_api_version` 而非 `min_app_version`。
 
 ## 官方资料
 

@@ -170,7 +170,7 @@
 只允许：`id`、`slot`、`title`、`page`、`handler`、`confirm`、`icon`、`picker`、`presentation`、`sheet`、`when`。
 
 - `page` 与 `handler` 必须且只能出现一个；`backup.data` 两者都不接受。
-- 页面必须 `.html` / `.htm`；`presentation` 缺省 `fullscreen`，`sheet` 仅用于页面入口。
+- 页面必须 `.html` / `.htm` 且 ≤ 512 KiB；`presentation` 缺省 `fullscreen`，`sheet` 仅用于页面入口。
 - `sheet`：写法为 `{ "height": { "mode", "initial", "max" } }`；`mode` 为 `content` / `fixed`；`initial` 默认 0.4、`max` 默认 0.92，比例需 0.1–1，`max` 会自动抬到不小于 `initial`。
 - `confirm: true` 只适用于 `handler` 动作。
 - `icon` ≤ 32 字符，缺省 `book`。
@@ -193,7 +193,7 @@
 
 - 只允许 `id`、`title`、`description`、`icon`、`category`、`pageFile`。
 - `icon` / `category` 各 ≤ 32 字符；缺省 `play` / `通用`。
-- `pageFile` 必须是包内 `.html` / `.htm`。
+- `pageFile` 必须是包内 `.html` / `.htm`，≤ 2 MiB（页面类贡献里只有它用 2 MiB，configPage / uiEntries / overlay 页面均为 512 KiB）。
 
 ### sessionSources（旧版）
 
@@ -330,7 +330,7 @@
 
 - 只允许 `id`、`name`、`description`、`format`、`baseUrl`；`format` 目前只接受 `openai`。
 - `baseUrl` 必须是 `http(s)` 绝对地址、含主机、不带账号信息，≤ 2048 字符。
-- 官网称该字段已移除，但解析器仍接受；新插件建议运行时 `host.providers.register`。
+- 清单 providers 仍被宿主解析，但只接受 `format: "openai"`；`anthropic` / `gemini` 等其它格式请用运行时 `host.providers.register`。
 
 ### languages / completions / languageServers
 

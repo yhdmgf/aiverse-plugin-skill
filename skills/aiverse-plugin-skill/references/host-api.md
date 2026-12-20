@@ -1,6 +1,6 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。注意 SDK `types/host.d.ts` 对 `host.ports.*`、`host.chat.setDraft` 的 `at`、`host.webview.login` 的 `localStorageKeys`/`userAgent` 仍是旧签名，本文按宿主实现描述。
 
 错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`LOGIN_CANCELED`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
 

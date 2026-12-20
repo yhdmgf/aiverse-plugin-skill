@@ -61,7 +61,7 @@
 | `version` | 清单 `version`，严格 SemVer |
 | `min_plugin_api_version` | 由 `engines.pluginApi` 范围推出的下界（`^1.1.0` → `1.1.0`），可 `--min-api` 覆盖 |
 | `license` | 清单 `license`（有则写，≤ 128） |
-| `tags` | 可选，最多 4 个不重复：`provider` / `tool` / `skill` / `agent` / `mcp` / `ui` / `integration` / `editor` / `other` |
+| `tags` | 可选，最多 4 个不重复：`provider` / `tool` / `skill` / `agent` / `mcp` / `ui` / `integration` / `editor` / `other`；App 端把未知标签（包括 `editor`）归一为 `other` |
 | `logo` / `homepage` | 可选 https URL（`--logo` / `--homepage`） |
 
 **id 规则要特别注意**：

@@ -129,7 +129,7 @@ export const tools: Record<string, PluginHandler> = {
 | `workflows.readAttachment(attachmentId, turnId, options?)` | 工作流附件分块读取封装 |
 | `sessionSource.setMessages(options)` / `pushEvent(options)` | 旧版会话源推送封装 |
 | `createEventCoalescer(options)` | 按 key + 时间窗合并高频 `emit` 事件 |
-| `githubMirror()` / `githubUrl(url)` | 读取 `AICODE_GITHUB_MIRROR` 并改写 GitHub 下载地址 |
+| `githubMirror()` / `githubUrl(url, mirror?)` | 读取 `AICODE_GITHUB_MIRROR`（或显式第二参）并改写 GitHub 下载地址 |
 | `PluginIpcServer`、`binaryResult`、`isBinaryResult`、`encodeFrame`、`FrameDecoder`、`PluginRequestContext`、`CoalescedEventSender` 等 | 二进制 IPC 与帧工具（见 [binary-ipc.md](binary-ipc.md)） |
 | `PluginHandler` / `PluginArgs` / `PluginRequestContext` | handler 与入参 / 上下文类型 |
 

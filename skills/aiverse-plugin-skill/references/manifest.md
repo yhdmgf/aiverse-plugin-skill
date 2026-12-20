@@ -170,7 +170,7 @@
 只允许：`id`、`slot`、`title`、`page`、`handler`、`confirm`、`icon`、`picker`、`presentation`、`sheet`、`when`。
 
 - `page` 与 `handler` 必须且只能出现一个；`backup.data` 两者都不接受。
-- 页面必须 `.html` / `.htm` 且 ≤ 512 KiB；`presentation` 缺省 `fullscreen`，`sheet` 仅用于页面入口。
+- 页面必须 `.html` / `.htm` 且 ≤ 2 MiB；`presentation` 缺省 `fullscreen`，`sheet` 仅用于页面入口。
 - `sheet`：写法为 `{ "height": { "mode", "initial", "max" } }`；`mode` 为 `content` / `fixed`；`initial` 默认 0.4、`max` 默认 0.92，比例需 0.1–1，`max` 会自动抬到不小于 `initial`。
 - `confirm: true` 只适用于 `handler` 动作。
 - `icon` ≤ 32 字符，缺省 `book`。
@@ -193,7 +193,7 @@
 
 - 只允许 `id`、`title`、`description`、`icon`、`category`、`pageFile`。
 - `icon` / `category` 各 ≤ 32 字符；缺省 `play` / `通用`。
-- `pageFile` 必须是包内 `.html` / `.htm`，≤ 2 MiB（页面类贡献里只有它用 2 MiB，configPage / uiEntries / overlay 页面均为 512 KiB）。
+- `pageFile` 必须是包内 `.html` / `.htm`，≤ 2 MiB。
 
 ### sessionSources（旧版）
 
@@ -253,7 +253,7 @@
 - `title`（也接受别名 `name`）必填，≤ 80；`description` 可选，≤ 600。
 - `capabilities` 可省略；只识别以下布尔字段（缺省值）：`filesystem`（true）、`command`（true）、`terminal`（false）、`fileWatch`（false）、`portForward`（false）、`isRemoteEnvironment`（true）。
   - `workspaceDiscovery`：`scan`（默认）/ `register` / `hybrid`。
-  - `projectConfigLocation`：`workspaceDir` / `appPrivateDir`（默认）。
+  - `projectConfigLocation`：`workspaceDir` / `appPrivateDir`（默认）；`projectConfigLocation` 为 `workspaceDir` 时 `isRemoteEnvironment` 必须为 `false`，否则安装校验报 `contributes.executionBackends[i].projectConfigLocation` 无效。
 - `handlers` 必填对象；名字都需匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`：
   - `filesystem: true` 时必须提供 `handlers.fs`；`command: true` 时必须提供 `handlers.exec`；`terminal: true` 时必须提供 `handlers.terminal`。
   - 可选：`execStream`、`execHealth`、`workspaceList`、`workspaceCreate`、`workspaceDelete`、`workspaceSelect`。
@@ -346,7 +346,7 @@
 ```
 
 - `languages` ≤ 16：`scopeName` 需以 `source.` 或 `text.` 开头；`grammar` ≤ 2 MiB；扩展名或文件名至少一项。
-- `completions` ≤ 16：词表 `.json` ≤ 512 KiB，需有非空 `words` 数组（≤ 2000 项，每项 ≤ 64 字符、不含空白）。
+- `completions` ≤ 16：词表 `.json` ≤ 256 KiB，需有非空 `words` 数组（≤ 2000 项，每项 ≤ 64 字符、不含空白）。
 - `languageServers` ≤ 16：`languageId` 如 `go`；`command[0]` 必须是容器 PATH 里的简单命令名，参数不能含 `/`、`\`、`..`；`install[0]` 必须是受支持的包管理器（npm / pnpm / yarn / bun / pip / pipx / uv / go / cargo …）；`initializationOptions`、`settings` 序列化后 ≤ 32 KiB。
 
 ### styleTokens

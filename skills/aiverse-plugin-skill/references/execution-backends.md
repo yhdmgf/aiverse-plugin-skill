@@ -97,6 +97,7 @@
 - 能力开关已开启时必须提供对应 handler：`filesystem`→`fs`、`command`→`exec`、`terminal`→`terminal`；只做终端或只做工作区列表的后端要显式关掉 `filesystem` / `command`。
 - **本轮变化**：`fileWatch`、`portForward` 不再被适配器强制写死为 `false`，而是按清单原值透传给宿主 `BackendCapabilities`；但执行后端协议目前**没有**文件监听 / 端口转发 handler，声明为 true 只会让能力位为 true，插件侧还没有对应调用通道，实际文件监听仍走宿主页面桥 `fs.watch` / 本地 `host.ports.*`。
 - `isRemoteEnvironment` 决定 `workspaceList` 与 `host.workspaces.*` 中未写 `type` 的工作区默认归为 `remote` 还是 `internal`。
+- `projectConfigLocation` 为 `workspaceDir` 时 `isRemoteEnvironment` 必须为 `false`（即 `workspaceDir` 只允许本地后端），否则安装校验直接拒绝该后端项。
 
 ## `host.workspaces.*`（3，进程侧）
 

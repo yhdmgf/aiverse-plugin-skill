@@ -1,8 +1,8 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。注意 SDK `types/host.d.ts` 对 `host.ports.*`、`host.chat.setDraft` 的 `at`、`host.webview.login` 的 `localStorageKeys`/`userAgent` 仍是旧签名，本文按宿主实现描述。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 本次已同步端口、`setDraft`、登录与工作区等新签名。
 
-错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`LOGIN_CANCELED`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
+错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`。
 
 ## 路径与数据目录
 
@@ -14,7 +14,7 @@
 
 | 方法 | 入参 | 限制 / 返回 |
 |---|---|---|
-| `host.fs.read` | `path`, `offset?`, `limit?` | 单次 ≤ 512 KiB；超限报 `TOO_LARGE`；返回 `{content, size, returned, nextOffset, truncated}` |
+| `host.fs.read` | `path`, `offset?`, `limit?` | 不传 `limit` 且整文件超 512 KiB 报 `TOO_LARGE`；传 `limit` 可按字节窗口分段读取；返回 `{content, size, returned, nextOffset}`（`size` 为文件总字节数，`nextOffset` 读到尾等于 `size`） |
 | `host.fs.write` | `path`, `content` | 内容 ≤ 1 MiB，原子写 |
 | `host.fs.append` | `path`, `content` | 追加后总大小 ≤ 1 MiB |
 | `host.fs.list` | `path` | 最多 500 条 |
@@ -47,7 +47,7 @@
 
 ## 端口映射（3）
 
-`host.ports.forward`（`requestedPort`, `targetHost?`, `targetPort?`）→ `{localPort}`；`host.ports.close`；`host.ports.list`。进程退出时全部回收。
+`host.ports.forward`（`requestedPort`, `targetHost?`, `targetPort?`）→ `{localPort}`；`host.ports.close` 接受 `port` 或 `requestedPort` → `{closed}`；`host.ports.list` → `[{requestedPort, localPort}]`。进程退出时全部回收。
 
 ## 聊天与会话 `host.chat.*`（18）
 
@@ -64,7 +64,7 @@
 | `openSession` | `sessionId` | 跳转会话 |
 | `getSession` | `sessionId` | 会话详情 |
 | `setModel` | `sessionId`, `providerId`, `model` | 切换会话模型 |
-| `renameSession` / `pinSession` / `deleteSession` | 常规 | 改名 / 置顶 / 删除 |
+| `renameSession` / `pinSession` / `deleteSession` | `sessionId`（改名带 `title`，置顶带 `pinned`） | 改名 / 置顶返回 `{ok, session}`；删除返回 `{sessionId, accepted}` |
 | `getRunState` | `sessionId` | 当前运行态 |
 | `waitForRun` | `sessionId`, `timeoutMs` | 等本轮结束，`timedOut` 表示超时 |
 | `listApprovals` | `sessionId` | `{tool, question, plan}` 或 `null` |

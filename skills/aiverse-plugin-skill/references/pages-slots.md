@@ -80,7 +80,7 @@ main {
 - `aicode.bash(command, options)`
 - `aicode.terminal.*`
 - `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
-- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`）
+- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`setDraft` 支持 `at: 'cursor'`，`renameSession` / `pinSession` 返回 `{ok, session}`，`resolveToolApproval` 接受 `allow` / `deny` 别名）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
 - `aicode.sessionSource.setMessages` / `pushEvent`

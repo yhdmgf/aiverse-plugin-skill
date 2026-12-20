@@ -93,8 +93,8 @@ export const PACKAGE_LIMITS = {
 export const FILE_LIMITS = {
 	manifest: 256 * 1024,
 	runtime: 2 * 1024 * 1024,
-	/** configPage / uiEntries.page / overlay 页面：512 KiB */
-	page: 512 * 1024,
+	/** configPage / uiEntries.page / overlay 页面：2 MiB */
+	page: 2 * 1024 * 1024,
 	/** workspaceTools.pageFile：2 MiB */
 	workspaceToolPage: 2 * 1024 * 1024,
 	schema: 256 * 1024,
@@ -102,7 +102,8 @@ export const FILE_LIMITS = {
 	mcp: 256 * 1024,
 	icon: 256 * 1024,
 	grammar: 2 * 1024 * 1024,
-	completion: 512 * 1024,
+	/** 编辑器补全词表：256 KiB */
+	completion: 256 * 1024,
 	theme: 128 * 1024,
 	themeIcon: 256 * 1024,
 	themeBackground: 4 * 1024 * 1024,
@@ -1822,6 +1823,13 @@ class Validator {
 				this.invalid(`${pathValue}.projectConfigLocation`);
 				ok = false;
 			}
+		}
+		if (ok && isRemoteEnvironment && projectConfigLocation === "workspaceDir") {
+			this.invalid(
+				`${pathValue}.projectConfigLocation`,
+				"projectConfigLocation 为 workspaceDir 时 isRemoteEnvironment 必须为 false",
+			);
+			ok = false;
 		}
 		if (!ok) return null;
 		return {

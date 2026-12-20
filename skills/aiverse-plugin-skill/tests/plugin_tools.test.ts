@@ -254,7 +254,7 @@ test("executionBackends：合法声明通过，缺省能力与 title/name 兼容
 		{
 			id: "terminal-only",
 			title: { default: "Terminal", "zh-CN": "终端" },
-			capabilities: { filesystem: false, command: false, terminal: true, workspaceDiscovery: "hybrid", projectConfigLocation: "workspaceDir" },
+			capabilities: { filesystem: false, command: false, terminal: true, workspaceDiscovery: "hybrid", isRemoteEnvironment: false, projectConfigLocation: "workspaceDir" },
 			handlers: { terminal: "backend.terminal" },
 		},
 	];
@@ -289,6 +289,22 @@ test("executionBackends：能力开启时必须提供对应 handler，枚举与 
 	const invalidResult = lintManifest(invalid);
 	assert.ok(invalidResult.errors.some((issue) => issue.path.endsWith("workspaceDiscovery")));
 	assert.ok(invalidResult.errors.some((issue) => issue.path.endsWith("projectConfigLocation")));
+
+	const remoteWorkspace = baseManifest();
+	remoteWorkspace.contributes.executionBackends = [
+		{
+			id: "remote",
+			title: "Remote",
+			capabilities: { projectConfigLocation: "workspaceDir" },
+			handlers: { fs: "backend.fs", exec: "backend.exec" },
+		},
+	];
+	const remoteWorkspaceResult = lintManifest(remoteWorkspace);
+	assert.ok(
+		remoteWorkspaceResult.errors.some((issue) =>
+			issue.path.endsWith("executionBackends[0].capabilities.projectConfigLocation"),
+		),
+	);
 
 	const duplicate = baseManifest();
 	duplicate.contributes.executionBackends = [

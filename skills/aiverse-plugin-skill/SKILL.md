@@ -1,13 +1,13 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 ac7a658 源码）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 8910e61 源码）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `ac7a658`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网 docs-site 已基本补齐，仅剩少量实现差异，见文末「官网 docs-site 与源码的残余差异」。
+适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `8910e61`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网 docs-site 的 24 篇插件文档已与源码校准一致，可直接对照文末「官方资料」。
 
 ## 模块参考文档
 
@@ -188,8 +188,10 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 商店下载包 | 压缩后 ≤ 16 MiB |
 | 商店资源名 | `{id}_{version}.zip`，挂在 GitHub Release 资产上 |
 | 商店一致性 | 清单 `publisher` = 索引 `author`；清单 `repository` = 索引 `repository` |
+| 页面类 HTML | configPage / uiEntries 页面 / overlay 页面 / `workspaceTools.pageFile` 均 ≤ 2 MiB |
+| 编辑器补全词表 | ≤ 256 KiB |
 
-### 近期新增能力速查（30e456a～ac7a658）
+### 近期新增能力速查（30e456a～8910e61）
 
 - **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
 - **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
@@ -215,19 +217,9 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
 - [ ] 包里没有 `node_modules`、`.git`、测试数据、真实 Key。
 
-## 官网 docs-site 与源码的残余差异（2026-12-21，对照 ac7a658 复核）
+## 官网 docs-site 对照（2026-12-21，8910e61 复核）
 
-官网 docs-site 已补齐 sessions 会话管理/附件读取、`backup.data` 备份页挂载、`providers` 不要求 runtime、id/局部 ID 正则与观察事件载荷。以下为复核后仍存在的实现差异，均以源码为准：
-
-- `tools-runtime.md` 仍把 `host.ports.forward` 写成 `{port, host?, localPort?}` → `{id, localPort, remoteHost, remotePort, url, direct}`；源码与 `host-api.md` 实际是 `{requestedPort, targetHost?, targetPort?}` → `{localPort}`、`host.ports.list` 返回 `[{requestedPort, localPort}]`。SDK `types/host.d.ts` 的 `PortForwardOptions` / `PortForwardInfo` 也仍是旧签名。
-- `hooks.md` 仍称 `chat.message.display` 兼容 `{ text }` 整段展示文本；源码 `PluginHookTransform.parseChatDisplay` 只认 `replacements` 数组。
-- `manifest.md` 写 completions 词表 256 KiB、`packaging.md` 写「页面 HTML 2 MiB」；源码 `PluginContentLoader`：configPage / uiEntries 页面 / overlay 页面与 completions 都是 512 KiB（`MAX_CONTENT_BYTES`），只有 `workspaceTools.pageFile` 为 2 MiB（`MAX_PAGE_BYTES`）。
-- `binary-ipc.md` / `sdk.md` 写 `githubUrl(url, mirror?)` 有第二参；SDK 源码只有 `githubUrl(url)`，镜像只取 `AICODE_GITHUB_MIRROR`。
-- SDK `types/host.d.ts` 仍缺 `host.chat.setDraft` 的 `at: "cursor"`、`host.webview.login` 的 `localStorageKeys` / `userAgent`（宿主均已实现）。
-- `start.md` / `sdk.md` / `packaging.md` 仍写 `aiverseRules` 有 `packages/`、`sources/`、`icons/`、`validate_packages.py`、`api.aivapp.cn/upload`、`scripts/package-plugins.py`；实际 main 分支只有 `index.json`、`schema/`、`scripts/validate_index.py` 等，提 PR 只能改 `index.json`。
-- `page.md` 称页面能力与进程方法一一对应，但 `host.chat.setModel` 没有 `aicode.chat` 封装（页面 17 个、宿主 18 个），页面也不能调用 `host.ports.*`。
-- `manifest.md` 第 88 行 runtime 必填条件漏写 `sessions`（同文第 694 行与源码 `needsRuntime` 都包含）；「`projectConfigLocation=workspaceDir` 时 `isRemoteEnvironment` 必须为 false」只写在编辑器用 schema `plugins/schema/plugin.schema.json` 里，宿主 Kotlin 清单解析不校验该组合。
-- App 商店索引解析器 `tags` 只认 8 个值（未知归一为 `other`），`aiverseRules/schema/index.schema.json` 多一个 `editor`；索引字段名是 `min_plugin_api_version`。
+官网 `/advanced/plugin/` 的 24 篇文档已与本仓库 `docs-site` 及宿主源码对齐：清单规则与 SDK 类型、端口映射（`requestedPort` / `targetHost` / `targetPort`）、文件上限（页面 HTML 2 MiB、补全词表 256 KiB）、`githubUrl(url, mirror?)`、`host.chat.setDraft` 的 `at`、`host.webview.login` 的 `localStorageKeys` / `userAgent`、执行后端 `workspaceDir` 组合校验、`aiverseRules` 目录结构与索引字段、页面桥映射说明均已校准。开发时可直接对照[官方资料](#官方资料)。
 
 ## 官方资料
 

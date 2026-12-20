@@ -103,7 +103,7 @@ node scripts/plugin_release.ts . --check
 
 路径不能是绝对路径，不能含 `..`、`.`、空段或反斜杠；不允许重复文件（含仅大小写不同）。zip 上限按压缩后计算，静态链接二进制压缩比低，规划体积按解压后算。
 
-声明文件单文件上限：清单 256 KiB、运行时入口 2 MiB、Skill / Agent Markdown 512 KiB、工具 Schema 256 KiB、MCP 256 KiB、图标 256 KiB、语法 2 MiB、补全词表 512 KiB、configPage / uiEntries 页面 / overlay 页面 512 KiB，仅 `workspaceTools.pageFile` 为 2 MiB；主题 JSON 128 KiB、主题图标 256 KiB（≤256px 且需透明）、主题背景 4 MiB（≤8192px 且总像素 ≤2400 万）。
+声明文件单文件上限：清单 256 KiB、运行时入口 2 MiB、Skill / Agent Markdown 512 KiB、工具 Schema 256 KiB、MCP 256 KiB、图标 256 KiB、语法 2 MiB、补全词表 256 KiB、configPage / uiEntries 页面 / overlay 页面 / `workspaceTools.pageFile` 均 2 MiB；主题 JSON 128 KiB、主题图标 256 KiB（≤256px 且需透明）、主题背景 4 MiB（≤8192px 且总像素 ≤2400 万）。
 
 ## 五、导入验证
 

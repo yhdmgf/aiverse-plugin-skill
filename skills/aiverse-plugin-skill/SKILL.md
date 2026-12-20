@@ -1,13 +1,13 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 30e456a 源码）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 ac7a658 源码）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `1098c9f`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网文档存在少量滞后或矛盾，见文末「官网 docs-site 与源码的已知差异」。
+适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `ac7a658`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网 docs-site 已基本补齐，仅剩少量实现差异，见文末「官网 docs-site 与源码的残余差异」。
 
 ## 模块参考文档
 
@@ -46,7 +46,8 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 | 编辑器语法、补全、LSP | `languages`、`completions`、`languageServers` | 否 | 否 |
 | 纯外观（配色、圆角、透明度） | `styleTokens` | 否 | 否 |
 | 整套主题包（应用/图标/终端/编辑器/背景） | `themes` | 否 | 否 |
-| 接本机模型网关 | `providers` + `host.providers.register` | 是 | 否 |
+| 接本机模型网关（仅静态声明） | `providers` | 否 | 否 |
+| 接本机模型网关（改端口 / 补模型 / Key） | `providers` + 运行时 `host.providers.register` | 是 | 否 |
 
 > [!NOTE]
 > - `contributes` 可以整体省略，例如只写顶层 `styleTokens` 的纯外观插件。
@@ -118,7 +119,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `workflows` | 数组 | 32 | 是 |
 | `workspaceTools` | 数组 | 64 | 否 |
 | `uiEntries` | 数组 | 64 | 仅 `handler` 入口 |
-| `providers` | 数组 | 64 | 启用时写入 |
+| `providers` | 数组 | 64 | 否（启用时宿主按清单写入） |
 | `languages` | 数组 | 16 | 否 |
 | `completions` | 数组 | 16 | 否 |
 | `languageServers` | 数组 | 16 | 否 |
@@ -188,17 +189,20 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 商店资源名 | `{id}_{version}.zip`，挂在 GitHub Release 资产上 |
 | 商店一致性 | 清单 `publisher` = 索引 `author`；清单 `repository` = 索引 `repository` |
 
-### 本轮（30e456a）新增能力速查
+### 近期新增能力速查（30e456a～ac7a658）
 
 - **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
 - **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
-- **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；当前新版仅 `refresh` / `readMessages` / `watchMessages` 通知接通，创建/删除/改名/置顶/附件读取待后续版本。详见 [sessions.md](references/sessions.md)。
+- **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；`refresh` / `readMessages` / `readAttachment` / `createSession` / `deleteSession` / `renameSession` / `pinSession` 均已接通，`watchMessages` 仅作为通知调用，打开发送仍不支持。详见 [sessions.md](references/sessions.md)。
 - **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择，无需 runtime。详见 [themes.md](references/themes.md)。
 - **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入 `WorkspaceRepository`。详见 [execution-backends.md](references/execution-backends.md)。
 - **工作流**：`startTurn` 新增 `providerId` / `model` / `reasoningEffort` 与最多 20 条 `recentMessages`；附件同时收集普通文件与图片；SDK 支持异步生成器流式事件；二进制流超时 30 分钟（NDJSON 回退 300 秒）。详见 [workflows.md](references/workflows.md)。
 - **依赖缓存与镜像**：`runtime.dependencies` 按依赖清单/锁文件指纹缓存到 `dependencies/<pluginId>/<fingerprint>` 并链接 `node_modules` / `.venv`；插件进程新增 `AICODE_PLUGIN_VERSION` 与可选的 `AICODE_GITHUB_MIRROR`。
 - **编辑器动作 edits**：`editor.selection.menu` 动作可返回 `{message, edits:[{startLine,startColumn,endLine,endColumn,newText}]}` 回写编辑器（1 基、end 半开，≤100 条，版本/越界/重叠整批拒绝）。详见 [pages-slots.md](references/pages-slots.md)。
 - **聊天展示授权**：`chat.message.display` 改为真实可用的 transform 事件，需用户授权，只替换本插件 `{{AICODE_REDACT:<pluginId>:...}}` 占位符。详见 [hooks.md](references/hooks.md)。
+- **观察事件补齐**：`workspace.changed` / `chat.model.changed` / `chat.mode.changed` / `chat.approval.changed` / `plugin.installed` 带 `previous*` 等完整字段；`chat.*` 只派发当前工作区会话，`chat.messages.changed` 80ms 合并；页面 `aicode.events.on` 也能收到 8 个只读观察事件（仅当前可见且属于当前工作区的页面，隐藏丢弃不排队）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **备份页数据槽**：`backup.data` 已挂载到备份页「选择导出数据」，需 `contributes.backup` + `backup.export.before`，授权后可勾选并参与导出/还原；备份导出单文件 ≤ 8 MiB、单插件 ≤ 64 MiB，宿主在读取前与读取过程中限流。详见 [hooks.md](references/hooks.md)。
+- **静态 providers**：`contributes.providers` 由宿主在启用时直接写入，无需 `runtime`；只有运行时 `host.providers.register` / 改端口 / 补模型 / 维护 Key 才需要进程。详见 [manifest.md](references/manifest.md)。
 
 ---
 
@@ -211,18 +215,19 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
 - [ ] 包里没有 `node_modules`、`.git`、测试数据、真实 Key。
 
-## 官网 docs-site 与源码的已知差异（2026-12-21 对照）
+## 官网 docs-site 与源码的残余差异（2026-12-21，对照 ac7a658 复核）
 
-- `manifest.md` 的 runtime 必填段落漏了 `sessions`（源码 `needsRuntime` 包含它）；插件 id 规则写「仅小写字母数字连字符」，源码第二段允许 Unicode 与 `_`。
-- `manifest.md` 的 `executionBackends` 写「`projectConfigLocation: workspaceDir` 时 `isRemoteEnvironment` 必须为 false」，源码未校验该组合。
-- `packaging.md` 写「页面 HTML 2 MiB」、`manifest.md` 写 completions 词表 256 KiB；源码 `PluginContent` 里 configPage / uiEntries / overlay 页面与 completions 都是 512 KiB（`MAX_CONTENT_BYTES`），只有 `workspaceTools.pageFile` 是 2 MiB（`MAX_PAGE_BYTES`）。
-- `hooks.md` 称 `chat.message.display` 兼容 `{ text }` 整段展示文本，源码 `parseChatDisplay` 只认 `replacements` 数组；`backup.data` 槽位源码只做清单校验，没有任何页面渲染它。
-- `tools-runtime.md` 把 `host.ports.forward` 写成 `{port, host?, localPort?}` → `{id, localPort, remoteHost, remotePort, url, direct}`，源码实际是 `{requestedPort, targetHost?, targetPort?}` → `{localPort}`、`list` 返回 `[{requestedPort, localPort}]`（`host-api.md` 写对了，两页矛盾；SDK `host.d.ts` 也停留在旧签名）。
-- SDK `host.d.ts` 还缺 `host.chat.setDraft` 的 `at: "cursor"`、`host.webview.login` 的 `localStorageKeys` / `userAgent`（宿主均已实现）。
-- `binary-ipc.md` / `sdk.md` 写 `githubUrl(url, mirror?)` 有第二参，SDK 源码只有 `githubUrl(url)`。
-- `start.md` / `sdk.md` / `packaging.md` 仍写 `aiverseRules` 有 `packages/`、`sources/`、`icons/`、`validate_packages.py`、`validate_sources.py`、`api.aivapp.cn/upload`；实际仓库只有 `index.json`、`schema/`、`scripts/validate_index.py` 等，提 PR 只能改 `index.json`。
-- `page.md` 称页面与进程方法一一对应，但 `host.chat.setModel` 没有 `aicode.chat` 页面封装（页面 17 个、进程 18 个）。
-- App 索引解析器的 `tags` 只认 8 个值（未知归一为 `other`），`aiverseRules/schema/index.schema.json` 多一个 `editor`；索引字段名是 `min_plugin_api_version` 而非 `min_app_version`。
+官网 docs-site 已补齐 sessions 会话管理/附件读取、`backup.data` 备份页挂载、`providers` 不要求 runtime、id/局部 ID 正则与观察事件载荷。以下为复核后仍存在的实现差异，均以源码为准：
+
+- `tools-runtime.md` 仍把 `host.ports.forward` 写成 `{port, host?, localPort?}` → `{id, localPort, remoteHost, remotePort, url, direct}`；源码与 `host-api.md` 实际是 `{requestedPort, targetHost?, targetPort?}` → `{localPort}`、`host.ports.list` 返回 `[{requestedPort, localPort}]`。SDK `types/host.d.ts` 的 `PortForwardOptions` / `PortForwardInfo` 也仍是旧签名。
+- `hooks.md` 仍称 `chat.message.display` 兼容 `{ text }` 整段展示文本；源码 `PluginHookTransform.parseChatDisplay` 只认 `replacements` 数组。
+- `manifest.md` 写 completions 词表 256 KiB、`packaging.md` 写「页面 HTML 2 MiB」；源码 `PluginContentLoader`：configPage / uiEntries 页面 / overlay 页面与 completions 都是 512 KiB（`MAX_CONTENT_BYTES`），只有 `workspaceTools.pageFile` 为 2 MiB（`MAX_PAGE_BYTES`）。
+- `binary-ipc.md` / `sdk.md` 写 `githubUrl(url, mirror?)` 有第二参；SDK 源码只有 `githubUrl(url)`，镜像只取 `AICODE_GITHUB_MIRROR`。
+- SDK `types/host.d.ts` 仍缺 `host.chat.setDraft` 的 `at: "cursor"`、`host.webview.login` 的 `localStorageKeys` / `userAgent`（宿主均已实现）。
+- `start.md` / `sdk.md` / `packaging.md` 仍写 `aiverseRules` 有 `packages/`、`sources/`、`icons/`、`validate_packages.py`、`api.aivapp.cn/upload`、`scripts/package-plugins.py`；实际 main 分支只有 `index.json`、`schema/`、`scripts/validate_index.py` 等，提 PR 只能改 `index.json`。
+- `page.md` 称页面能力与进程方法一一对应，但 `host.chat.setModel` 没有 `aicode.chat` 封装（页面 17 个、宿主 18 个），页面也不能调用 `host.ports.*`。
+- `manifest.md` 第 88 行 runtime 必填条件漏写 `sessions`（同文第 694 行与源码 `needsRuntime` 都包含）；「`projectConfigLocation=workspaceDir` 时 `isRemoteEnvironment` 必须为 false」只写在编辑器用 schema `plugins/schema/plugin.schema.json` 里，宿主 Kotlin 清单解析不校验该组合。
+- App 商店索引解析器 `tags` 只认 8 个值（未知归一为 `other`），`aiverseRules/schema/index.schema.json` 多一个 `editor`；索引字段名是 `min_plugin_api_version`。
 
 ## 官方资料
 
@@ -244,7 +249,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - 插件索引仓库：<https://github.com/yhdmgf/aiverseRules>
 - 官方插件源码与发布工作流示例：<https://github.com/yhdmgf/aiverse-plugins>
 - SDK 与示例插件：<https://www.aivapp.cn/advanced/plugin/sdk>
-- 示例插件：<https://github.com/yhdmgf/AiVerse/tree/main/plugins/samples>
+- 示例插件（19 个，含 `chat-display`、`editor-actions`、`editor-completions`、`language-demo`、`lsp-gopls`、`lsp-intelephense`、`theme-demo`、`backup-helper` 等）：<https://github.com/yhdmgf/AiVerse/tree/main/plugins/samples>
 - 商店仓库：<https://github.com/yhdmgf/aiverseRules>
 
 > 官网没有 `plugin-dev` 单页；插件文档都在 `/advanced/plugin/` 下，路径不带 `/docs` 前缀。

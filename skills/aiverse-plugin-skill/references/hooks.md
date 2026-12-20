@@ -15,12 +15,12 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `app.started` | App 主进程启动完成 | observe |
 | `app.foreground.changed` | App 前后台切换 | observe |
 | `workspace.changed` | 当前工作区切换 | observe |
-| `chat.session.created` | 新建/创建会话后 | observe |
+| `chat.session.created` | 新建会话后（当前 `source` 固定 `user`，插件创建暂不派发） | observe |
 | `chat.session.selected` | 切换到另一个会话 | observe |
 | `chat.model.changed` | 会话模型变更 | observe |
-| `chat.mode.changed` | 会话模式（BUILD/PLAN 等）变更 | observe |
-| `chat.messages.changed` | 会话消息条数变化 | observe |
-| `chat.approval.changed` | 工具/问答/计划审批状态变化 | observe |
+| `chat.mode.changed` | 会话模式（BUILD/PLAN/AUTO）变更 | observe |
+| `chat.messages.changed` | 会话消息列表变化（80ms 合并） | observe |
+| `chat.approval.changed` | 工具审批状态变化 | observe |
 | `chat.message.display` | 本机原生聊天助手展示文本渲染前（只影响展示） | transform |
 | `agent.run.started` | 一轮对话开始处理 | observe |
 | `agent.run.finished` | 一轮对话结束（成功 / 失败 / 取消） | observe |
@@ -71,19 +71,23 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `agent.permission.review` | `callId`、`toolName`、`arguments`、`appForeground` |
 | `app.started` | `launchId`、`startedAt`、`appVersion`、`process`（无 agent 公共字段） |
 | `app.foreground.changed` | `isForeground`（无 agent 公共字段） |
-| `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`、`backendId`（无 agent 公共字段） |
-| `chat.session.created` | `sessionId`（无 agent 公共字段） |
+| `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`、`backendId`（后两者无工作区时为 `null`；无 agent 公共字段） |
+| `chat.session.created` | `sessionId`、`source`（当前固定 `user`；无 agent 公共字段） |
 | `chat.session.selected` | `sessionId`（无 agent 公共字段） |
-| `chat.model.changed` | `sessionId`、`providerId`、`model`（无 agent 公共字段） |
-| `chat.mode.changed` | `sessionId`、`mode`（无 agent 公共字段） |
-| `chat.messages.changed` | `sessionId`、`messageCount`（无 agent 公共字段） |
-| `chat.approval.changed` | `callId`、`status`（无 agent 公共字段） |
+| `chat.model.changed` | `sessionId`、`providerId`、`model`、`previousProviderId`、`previousModel`（字段值可为 `null`；无 agent 公共字段） |
+| `chat.mode.changed` | `sessionId`、`mode`、`previousMode`、`source`（当前固定 `user`；无 agent 公共字段） |
+| `chat.messages.changed` | `sessionId`（无 agent 公共字段） |
+| `chat.approval.changed` | `sessionId`、`requestId`、`kind`（当前仅 `tool`）、`status`（`pending` / `resolved`；无 agent 公共字段） |
 | `chat.message.display` | `sessionId`、`messageId`、`text`（无 agent 公共字段） |
-| `plugin.*` | `pluginId`、`version`；`installed` 另带 `installedAt`、`previousVersion` |
+| `plugin.*` | `pluginId`、`version`；`installed` 另带 `installedAt`、`previousVersion`（首次安装为 `null`） |
 | `backup.export.before` | `dir` = `data://backup-export` |
 | `backup.import.finished` | `dir` = `data://backup-import`、`files`、`stats` |
 
-> 源码里主机实际派发的 `chat.*` 事件字段以上表（`PluginObservationEvents.kt` / `PluginHookDispatcher.kt`）为准。SDK `types/host.d.ts` 的 `PluginObservationPayloads` 目前多声明了 `source`、`previousProviderId`、`previousModel`、`source`、`previousMode`、`requestId` / `kind` 等字段，宿主并未发送；需要这些值时请从其他宿主接口获取。
+- `workspace.changed` 的两个 key 是 `backendId:id:path` 的不透明 SHA-256 摘要，不是路径，不应解析或当路径使用。
+- `chat.*` 观察事件只针对当前工作区的会话派发：会话不属于当前工作区、或后台运行绑定其他工作区时直接丢弃，不会串到前台项目；`chat.messages.changed` 在 80ms 内合并同一会话的连续变更。
+- 插件页面也可通过 `aicode.events.on` 收到同名观察事件（与 observe Hook 共用 payload），但只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制）；页面隐藏或工作区不匹配时事件被丢弃、不排队。
+- `plugin.installed` / `plugin.enabled` 异步派发；`plugin.disabled` / `plugin.uninstalled` 在状态变更前同步等待（≤ 10 秒，超时或失败后继续）；这四个事件只发给插件自身。`backup.import.finished` 仅在还原成功且该插件区段非空时派发。
+- 以上以宿主 `PluginObservationEvents.kt` / `PluginHookDispatcher.kt` 实际派发为准；SDK `types/host.d.ts` 的 `PluginObservationPayloads` 字段形状已对齐，但宿主当前只派发枚举子集（如 `chat.session.created` / `chat.mode.changed` 的 `source` 固定 `user`，`chat.approval.changed` 的 `kind` 仅 `tool`、`status` 仅 `pending` / `resolved`）。
 
 ## transform：可写事件
 
@@ -157,9 +161,11 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 }
 ```
 
-- 必须同时声明 `contributes.backup`（`{ "purpose": "..." }`），并由使用者单独授权。
-- `export` 时把额外数据写进 `payload.dir`，宿主负责打包；`import` 时从同一目录读回。
-- 数据量控制在单文件 8 MiB、单插件 64 MiB 内；超限文件会被跳过并写日志。
+- 必须同时声明 `contributes.backup`（`{ "purpose": "..." }`），并由使用者单独授权；未授权不派发事件。
+- 可在 `backup.data` 槽位声明数据选项（仅 `id` / `title` / `icon`），并同时声明 `contributes.backup` 与 `backup.export.before` hook：备份页「选择导出数据」组末尾会列出该项，未授权时禁用并提示需要备份权限，授权后默认勾选并参与导出/还原。
+- `export` 时把额外数据写进 `payload.dir`（`data://backup-export`，建议分 `global/…` 与 `project/…`），宿主打包为 `plugins/<pluginId>/…`；`import` 时从 `data://backup-import` 读回，若宿主本次已恢复 MCP（`stats.mcpServers > 0`）应跳过自己区段里的 `mcp.json`。
+- 数据量控制在单文件 8 MiB、单插件 64 MiB 内（`BackupManagerImpl.MAX_PLUGIN_FILE_BYTES` / `MAX_PLUGIN_TOTAL_BYTES`）：宿主在读取前与读取过程中都限制大小，超限文件跳过并写日志，达到单插件总量后不再打包后续文件；还原端同样校验上限。
+- `backup.import.finished` 仅在还原成功且该插件区段非空时派发；事件由宿主同步等待，失败或超时只写日志，不阻塞备份与还原。
 
 ```js
 const handlers = {

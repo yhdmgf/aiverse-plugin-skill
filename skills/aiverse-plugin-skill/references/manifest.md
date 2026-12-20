@@ -121,9 +121,9 @@
 | `id` | `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，同数组内唯一 |
 | `file` | 包内相对路径；skills / agents 为 `.md`，mcp 为 `.json` |
 
-- 技能 / 子代理 Markdown 单文件 ≤ 512 KiB；正文为空会被判 `CONTENT_INVALID`。
+- 技能 / 子代理 Markdown 单文件 ≤ 512 KiB；正文为空会被判 `CONTENT_INVALID`。技能名由宿主生成为 `<插件ID>:<内容id>`，文件里的 `name` 被忽略；启用后技能出现在系统提示词技能清单、`/` 菜单与「设置 → 技能」的「插件提供」分组，子代理列在「设置 → 子代理」的「插件提供」分组（只能查看，不能在该页编辑/删除，随插件启停）。
 - 子代理定义里不允许写 `providerId` / `model`——插件子代理一律继承父会话。
-- MCP 文件 ≤ 256 KiB，必须能解析出非空 `mcpServers`；服务器名会被命名空间化为 `plugin__<id>__<refId>__<name>`。
+- MCP 文件 ≤ 256 KiB，必须能解析出非空 `mcpServers`；服务器名会被命名空间化为 `plugin__<id>__<refId>__<name>`。插件安装、启用、停用或更新后宿主会自动重新加载 MCP 配置；stdio 服务器在当前工作区的容器或 SSH 后端启动进程。
 
 ### tools
 
@@ -330,7 +330,8 @@
 
 - 只允许 `id`、`name`、`description`、`format`、`baseUrl`；`format` 目前只接受 `openai`。
 - `baseUrl` 必须是 `http(s)` 绝对地址、含主机、不带账号信息，≤ 2048 字符。
-- 清单 providers 仍被宿主解析，但只接受 `format: "openai"`；`anthropic` / `gemini` 等其它格式请用运行时 `host.providers.register`。
+- 清单 `providers` 不需要 `runtime`：插件启用时宿主按清单写入供应商列表（只补缺失、不覆盖使用者改过的名称/模型/Key/代理），停用或卸载时移除，清单删掉的条目下次启用时清掉；只在需要改端口、补模型或维护 Key 时才要运行时 `host.providers.register`（它还支持 `anthropic` / `gemini`）。
+- 插件 provider 的请求会自动带 `X-AiCode-Session-Id` 请求头，值为当前 App 会话 ID。
 
 ### languages / completions / languageServers
 

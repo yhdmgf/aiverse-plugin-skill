@@ -73,14 +73,14 @@ main {
 
 ## 与进程同名的能力
 
-页面命名空间与 `host.*` 一一对应，入参与限制相同：
+页面命名空间与 `host.*` 同名能力一一对应（入参与限制相同，但 `host.chat.setModel` 没有页面封装，页面 `aicode.chat` 共 17 个方法）：
 
 - `aicode.app.info()` / `isForeground()`
 - `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey`，read 额外支持 `offset` / `limit`）
 - `aicode.bash(command, options)`
 - `aicode.terminal.*`
 - `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
-- `aicode.chat.*`（18 个）
+- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
 - `aicode.sessionSource.setMessages` / `pushEvent`
@@ -93,13 +93,19 @@ main {
 - `aicode.askUser.pick(options)`
 - `aicode.overlay.*`（浮层页面另有 `self()`、`moveBy(dx, dy)`、`resize(w, h, options)`、`setDragRegion(rect)`、`setVisibilityPolicy(policy)`、`onMessage(handler)`）
 - `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义）、`aicode.ui.openUrl(url)`
-- `aicode.call(method, params)`：通用入口，例如 `webview.login`、`ports.*` 等没有专用封装的分支都走它；`aicode.js` 里 `call` 已直接挂在 `window.aicode.call`
+- `aicode.call(method, params)`：通用入口，例如 `call('webview.login', options)` 等没有专用封装的分支都走它；`aicode.js` 里 `call` 已直接挂在 `window.aicode.call`
 
-页面**没有**端口映射（`host.ports.*` 仅进程侧）。
+页面**没有**端口映射（`host.ports.*` 仅进程侧，`aicode.call` 也不能调）。
 
 ## 事件
 
-进程 `emit(name, payload)` 的事件会转发给同插件已打开的页面；`aicode.events.on(handler)` 收到 `{name, payload}`，返回取消订阅函数。宿主还会推送 `chat.run.started`、`chat.run.finished` 与页面生命周期 `ui.lifecycle`。
+进程 `emit(name, payload)` 的事件会转发给同插件已打开的页面；`aicode.events.on(handler)` 收到 `{name, payload}`，返回取消订阅函数。宿主还会推送：
+
+- 运行状态：`chat.run.started` / `chat.run.finished`；
+- 页面生命周期：`ui.lifecycle`；
+- 只读观察事件：`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.model.changed`、`chat.mode.changed`、`chat.messages.changed`、`chat.approval.changed`。
+
+观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。
 
 ## 13 个槽位
 
@@ -246,6 +252,6 @@ if (!window.aicode) {
 
 ## 注意
 
-- `backup.data` 目前宿主没有可挂载的导出项：声明后不会显示在备份页，但仍要求 `contributes.backup` 与 `backup.export.before`。
+- `backup.data` 是备份页数据槽（仅 `id` / `title` / `icon`）：声明后列出在「选择导出数据」组末尾；需同时声明 `contributes.backup` 且有 `backup.export.before` hook，未取得备份授权时开关禁用并提示需要备份权限，授权后默认勾选并参与导出/还原。
 - 页面资源不走缓存，但**页面桥实例按 `插件ID@版本` 缓存**；同版本重载页面不会重建桥，调试时改版本号或重装。
 - `aicode.invoke` 只能调本插件 handler；需要调别的插件，走 `host.tools.execute`（且受权限策略约束）。

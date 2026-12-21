@@ -36,14 +36,14 @@
 | `host.terminal.stop` | `tabId` | Ctrl-C，2 秒未退则关闭 |
 | `host.terminal.close` | `tabId` | 关闭标签 |
 | `host.terminal.list` | — | 只列本插件创建的标签 |
-| `host.shizuku.exec` | `command`, `timeout?` | 默认 120 秒；需 `contributes.shizuku` 并获授权 |
+| `host.shizuku.exec` | `command`, `timeout?` | `command` ≤ 4096 字符；默认 120 秒，钳制 1–1800 秒；输出上限约 400,000 字符（`truncated` 恒 `false`）；需 `contributes.shizuku` 并获授权 |
 
 ## SSH（2，需 `contributes.ssh`）
 
 | 方法 | 入参 | 说明 |
 |---|---|---|
-| `host.ssh.list` | — | 仅列出 **SFTP 协议**的已保存连接：`{servers: [{id, name}]}`（源码 `listServers` 用 SFTP 工厂探测，非 SFTP 主机不会返回） |
-| `host.ssh.exec` | `serverId`, `command`, `timeout?` | 默认 120 秒；独立连接，用完即关 |
+| `host.ssh.list` | — | 列出**全部已保存的 SFTP 协议 SSH 连接**：`{servers: [{id, name}]}`；声明 `ssh` 不按服务器收窄范围 |
+| `host.ssh.exec` | `serverId`, `command`, `timeout?` | `serverId` 须为已保存的 SFTP 连接（否则 `SSH_SERVER_NOT_FOUND`）；`command` ≤ 4096 字符；默认 120 秒，钳制 1–1800 秒；stdout + stderr 合并为 `output`；独立连接，用完即关 |
 
 ## 端口映射（3）
 
@@ -81,7 +81,7 @@
 | `listModels` | 指定供应商的模型，不联网 |
 | `create` | 创建句柄，`params` 支持 `temperature`、`maxOutputTokens`、`reasoningEffort` |
 | `start` | 发起流式调用，请求体 ≤ 3 Mi 字符 |
-| `read` | 取事件：单次 ≤ 500 个、最长等 20 秒；事件类型 `text` / `reasoning` / `toolCall` / `retry` / `keySwitch`（`usage` 仅随终态 `final.usage` 返回） |
+| `read` | `{streamId, cursor?, maxEvents?, waitMs?}`：`cursor` 默认 0，`maxEvents` 默认 100（1–500），`waitMs` 默认 10000（0–20000 毫秒）；事件类型 `text` / `reasoning` / `toolCall` / `retry` / `keySwitch`（`usage` 仅随终态 `final.usage` 返回） |
 | `cancel` / `close` | 取消流 / 释放句柄 |
 
 每个插件最多同时 16 个句柄、8 条流。未声明 `modelAccess` 调用返回 `MODEL_ACCESS_NOT_DECLARED`。
@@ -119,21 +119,21 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 
 | 方法 | 说明 |
 |---|---|
-| `host.clipboard.read` / `write` | 剪贴板文本 |
-| `host.share.text` / `image` / `file` | 系统分享；图片 / 文件支持当前可访问路径（工作区或本地文件，远程 SSH 路径会先复制到本地缓存），≤ 20 MiB |
+| `host.clipboard.read` / `write` | 剪贴板文本：读返回 `{text}`（空或非文本为空串），写返回 `{ok}`；按 UTF-8 字节上限 1 MiB |
+| `host.share.text` / `image` / `file` | 系统分享：`text` ≤ 100000 字符；图片 / 文件支持当前可访问路径（工作区或本地文件，远程 SSH 路径会先复制到本地缓存），≤ 20 MiB |
 | `host.ui.openUrl` | 只用系统浏览器打开 http(s)，拿不到 Cookie |
 | `host.webview.login` | 应用内登录页取 Cookie，见下 |
 | `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag, isForeground}` |
 | `host.app.isForeground` | 是否前台 |
-| `host.log` / `host.log.write` | 同一实现的两个名字：`level`, `message`, `tag?`；写入插件日志 tag `plugin:<pluginId>` |
-| `host.notify` | 系统通知，按插件独立 tag |
-| `host.tip` | 聊天内提示条；`action.handler` 以 `tool.invoke` 回调 |
+| `host.log` / `host.log.write` | 同一实现的两个名字：`level` 仅 `debug` / `info` / `warn` / `error`，`message` ≤ 2000 字符，`tag?` ≤ 64 字符，缺省 `plugin:<pluginId>`，返回 `{ok}` |
+| `host.notify` | 系统通知，按插件独立 tag；`title` ≤ 100、非空，`body` ≤ 1000，`key?` ≤ 64 且不能含控制字符 |
+| `host.tip` | 聊天内提示条：`title?` ≤ 80、`text` ≤ 500、`action.label` ≤ 24；同插件仅留最新一条，队列最多 3 条；`action.handler` 以 `tool.invoke` 回调 |
 | `host.http.request` | 宿主代理 HTTP，见下 |
 
 ### `host.http.request`
 
-- 参数：`url`、`method`（默认 GET）、`headers?`、`body?`、`timeout`（秒）。
-- 不跟随重定向、不注入宿主凭据；响应体最多 1 MiB；有 body 且未设 `Content-Type` 时按 `application/json`。
+- 参数：`url`（≤ 4096 字符，仅 http/https）、`method`（默认 GET；仅 `GET` / `POST` / `PUT` / `PATCH` / `DELETE` / `HEAD`）、`headers?`（≤ 64 项，名称 `^[A-Za-z0-9-]{1,64}$`，值 ≤ 8192 字符且仅可见 ASCII/制表符，禁止 `Host` / `Content-Length` / `Connection` / `Transfer-Encoding` / `Expect` / `Upgrade`）、`body?`（≤ 1 MiB；`GET`/`HEAD` 不可带）、`timeout?`（秒，默认 30，范围 1–60）。
+- 不跟随重定向、不注入宿主凭据；响应体最多 1 MiB；未设 `Content-Type` 时按 `application/json` 发送；`POST` / `PUT` / `PATCH` 无 body 时发送空体；响应头多值以 `, ` 合并。
 - 返回 `{status, headers, body, truncated}`。
 
 ### `host.webview.login`
@@ -150,7 +150,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 
 ## 密钥存储 `host.secrets.*`（4）
 
-`get` / `set` / `delete` / `list`。按插件 ID 隔离、加密落盘；`list` 只返回键名，`get` 不存在的键返回空串。写入（`set` / `delete`）前校验已有存储文件；文件损坏或 schema 版本不支持时返回 `STORAGE_FAILED`，不会覆盖或清空原有数据。
+`get` / `set` / `delete` / `list`。`key` 须匹配 `^[A-Za-z0-9._-]{1,64}$`，值按 UTF-8 计 ≤ 64 KiB；按插件 ID 隔离、加密落盘；`list` 只返回键名，`get` 返回 `{value}`（不存在的键为空串），`set` / `delete` 返回 `{ok}`。写入（`set` / `delete`）前校验已有存储文件；文件损坏或 schema 版本不支持时返回 `STORAGE_FAILED`，不会覆盖或清空原有数据。
 
 ## 浮层 `host.overlay.*`（4，需 `contributes.overlay` 与系统悬浮窗权限）
 

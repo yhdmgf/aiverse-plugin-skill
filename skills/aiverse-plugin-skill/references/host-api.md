@@ -65,7 +65,7 @@
 | `setModel` | `sessionId`, `providerId`, `model` | 切换会话模型 |
 | `renameSession` / `pinSession` / `deleteSession` | `sessionId`（改名带 `title`，置顶带 `pinned`） | 改名 / 置顶返回 `{ok, session}`；删除返回 `{sessionId, accepted}` |
 | `getRunState` | `sessionId` | 当前运行态 |
-| `waitForRun` | `sessionId`, `timeoutMs` | 等本轮结束，返回 `{sessionId, timedOut, run}`，`timedOut` 表示超时 |
+| `waitForRun` | `sessionId`, `timeoutMs?` | 等本轮结束，返回 `{sessionId, timedOut, run}`，`timedOut` 表示超时；`timeoutMs` 默认 120000，范围 1000–600000 |
 | `listApprovals` | `sessionId` | 返回 `{sessionId, tool, question, plan}`，无待处理项为 `null` |
 | `resolveToolApproval` | `sessionId`, `requestId`, `choice` | `once` / `allow` / `always` / `reject` / `deny` |
 | `resolveQuestion` | `sessionId`, `requestId`, `answers` | 回答问答卡 |
@@ -120,7 +120,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 | 方法 | 说明 |
 |---|---|
 | `host.clipboard.read` / `write` | 剪贴板文本 |
-| `host.share.text` / `image` / `file` | 系统分享；图片 / 文件 ≤ 20 MiB |
+| `host.share.text` / `image` / `file` | 系统分享；图片 / 文件支持当前可访问路径（工作区或本地文件，远程 SSH 路径会先复制到本地缓存），≤ 20 MiB |
 | `host.ui.openUrl` | 只用系统浏览器打开 http(s)，拿不到 Cookie |
 | `host.webview.login` | 应用内登录页取 Cookie，见下 |
 | `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag, isForeground}` |
@@ -145,16 +145,16 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 - 返回 `{url, finalUrl, cookies}`；声明了 `localStorageKeys` 时附 `localStorage`。
 - 关闭 / 取消报 `CANCELLED`，超时报 `TIMEOUT`，同一插件并发请求报 `REQUEST_EXISTS`。
 - `cookies` 是 `{name: value}` 对象；`localStorage` 是 `{key: value}`（只含声明的键）。
-- 不传 `url` 时也接受别名 `loginUrl`；`targetDomain` 可由 `cookieUrls` 第一个 host 推出。
+- `url` 与 `loginUrl` 都接受，同时提供时 `url` 优先；`targetDomain` 的优先级为 `cookieUrls` 首个 host > `targetDomain` > 登录页自身 host（同时给了 `cookieUrls` 和 `targetDomain` 时也取前者）。
 - **后续请求不会自动带 Cookie**：登录成功后把 `cookies` 存进 `host.secrets`，每次手动拼 `Cookie` 头。
 
 ## 密钥存储 `host.secrets.*`（4）
 
 `get` / `set` / `delete` / `list`。按插件 ID 隔离、加密落盘；`list` 只返回键名，`get` 不存在的键返回空串。写入（`set` / `delete`）前校验已有存储文件；文件损坏或 schema 版本不支持时返回 `STORAGE_FAILED`，不会覆盖或清空原有数据。
 
-## 浮层 `host.overlay.*`（4，需 `contributes.overlay`）
+## 浮层 `host.overlay.*`（4，需 `contributes.overlay` 与系统悬浮窗权限）
 
-`create(surface)`、`update(overlayId, …)`、`close(overlayId | surface)`、`postMessage(overlayId | surface, payload)`。浮层页面的消息以 `overlay.message` 回到进程。
+`create(surface)`、`update(overlayId, …)`、`close(overlayId | surface)`、`postMessage(overlayId | surface, payload)`。浮层页面的消息以 `overlay.message` 回到进程。App 有系统「显示在其他应用上层」权限时首次 `create` 自动记录插件级授权，无需提前在详情页开启；缺系统权限返回 `OVERLAY_SYSTEM_PERMISSION_MISSING`，未声明返回 `OVERLAY_NOT_DECLARED`，每插件最多 3 个 / 全局 8 个窗口，超限返回 `OVERLAY_LIMIT`。
 
 ## 授权卡片与提问（4 + 1）
 

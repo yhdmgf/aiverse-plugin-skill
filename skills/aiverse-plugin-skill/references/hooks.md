@@ -20,7 +20,7 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `chat.session.deleted` | 会话删除成功后（本地级联删除的子会话逐个通知；外部会话源会话被宿主删除也会通知） | observe |
 | `chat.session.rewound` | 会话回滚到某条消息并实际执行后（`option`: `code` / `conversation` / `both`） | observe |
 | `chat.model.changed` | 会话模型变更（含外部插件会话） | observe |
-| `chat.mode.changed` | 会话模式（BUILD/PLAN/AUTO）变更（`source`: `user` / `agent` / `goal`，含外部插件会话） | observe |
+| `chat.mode.changed` | 会话模式（BUILD/PLAN/AUTO/EXPERT）变更（`source`: `user` / `agent` / `goal`，含外部插件会话） | observe |
 | `chat.reasoning_effort.changed` | 本地会话推理强度实际变化（UI/Web 切换，或切模型后自动收敛档位） | observe |
 | `chat.messages.changed` | 消息落库或外部工作流回合结束后（80ms 合并；不含编辑、删除与回滚） | observe |
 | `chat.message.edited` | 使用者编辑消息正文后（本地与外部会话都触发；外部另带编辑后 `content`） | observe |
@@ -59,7 +59,7 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `sessionId` | 会话标识；主会话与子代理各一个 |
 | `scope` | `main` / `subagent` |
 | `agentName` | 子代理名；主会话为 `null` |
-| `mode` | `BUILD` / `PLAN` / `AUTO` |
+| `mode` | `BUILD` / `PLAN` / `AUTO` / `EXPERT` |
 
 各事件额外字段：
 

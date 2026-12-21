@@ -56,6 +56,6 @@ handler 返回值决定发送方式：
 
 - `createEventCoalescer({windowMs?, send, merge?})`：返回 `CoalescedEventSender`，默认 16ms 窗口，按 key 合并同名的连续事件后发送（`push(name, payload, keyOrOptions?)`、`flush(key?)`、`dispose()`）；带 `rawPayload` 时不合并。用于降低高频流式 `emit` 的消息量。
 - `emit(name, payload, rawPayload?)`：第三个参数可带 `Uint8Array` 二进制载荷，SDK 会走 IPC `EVENT` 帧；NDJSON 时仍是 `plugin.event` 通知。宿主目前对 `plugin.event` 主要转发页面事件，`workflow.event` 走工作流总线。
-- `githubMirror()`：读取 `AICODE_GITHUB_MIRROR`，未设置返回空串；宿主只在插件设置里 `downloadMirror` 非空时把镜像前缀下发到进程环境。
+- `githubMirror()`：读取 `AICODE_GITHUB_MIRROR`，未设置返回空串；宿主只在插件商店设置里的下载镜像（`downloadMirror`）非空时把镜像前缀下发到进程环境。
 - `githubUrl(url, mirror?)`：默认使用 `AICODE_GITHUB_MIRROR`，也可由第二参显式指定镜像；空镜像或目标主机不在白名单时原样返回。只对 `github.com`、`raw.githubusercontent.com`、`objects.githubusercontent.com`、`codeload.github.com` 的地址套镜像，支持镜像字符串里的 `{url}` 占位符，否则直接前缀拼接；`api.github.com` 与登录页不会被改写。
 - 环境变量还有 `AICODE_PLUGIN_VERSION`（此前只在旧文档遗漏）；镜像变更需重启插件进程后生效。

@@ -10,7 +10,7 @@
 | `python` | `python3 <entry>` | `.py` | 2 MiB |
 
 - `command` 会覆盖默认命令，数组直接交给 `execve`，不经 shell。
-- 进程环境变量：`AICODE_PLUGIN_ID`、`AICODE_PLUGIN_VERSION`、`AICODE_DATA_DIR`（即 `data://`）、`AICODE_WORKSPACE`；IPC 可用时另有 `AICODE_IPC_SOCKET`、`AICODE_IPC_TOKEN`；插件设置配置了下载镜像时另下发 `AICODE_GITHUB_MIRROR`。
+- 进程环境变量：`AICODE_PLUGIN_ID`、`AICODE_PLUGIN_VERSION`、`AICODE_DATA_DIR`（即 `data://`）、`AICODE_WORKSPACE`；IPC 可用时另有 `AICODE_IPC_SOCKET`、`AICODE_IPC_TOKEN`；插件商店设置的下载镜像（`downloadMirror`）非空时另下发 `AICODE_GITHUB_MIRROR`（镜像变更需重启进程后生效）。
 - `resident: true` 不参与 10 分钟空闲回收；停用 / 卸载 / 版本替换 / App 退出仍会关闭。
 - 声明了 `runtime.dependencies` 时，宿主先查依赖缓存（按 `runtime.type`、tool、依赖清单文件及其同目录的 `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock` 内容哈希生成指纹，目录在 `aiverseDir/dependencies/<pluginId>/<fingerprint>`，带 `.complete` 标记）。命中则把缓存的 `node_modules` / `.venv` 直接链接进插件安装目录，跳过安装；未命中在 `dependencies/.staging/` 里安装，成功后提交缓存并清理旧/孤立缓存。安装命令：
 

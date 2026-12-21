@@ -212,7 +212,7 @@ main {
 - 清单声明 `contributes.overlay.surfaces`，页面由 WebView 加载，但不在应用内布局里。
 - 浮层页用 `aicode.overlay.self()` 拿自身信息；`moveBy` / `resize` / `setDragRegion` / `setVisibilityPolicy` 控制行为；`onMessage` 收进程 `postMessage` 的消息，页面消息以 `overlay.message` 回到进程。
 - `setVisibilityPolicy("always" | "foreground" | "background")` 决定 App 切后台时是否继续显示。
-- 需要单独授权；授权前 `create` 会失败。
+- App 须有系统「显示在其他应用上层」权限；首次 `create` 自动记录插件授权，无需提前在详情页开启。缺系统权限返回 `OVERLAY_SYSTEM_PERMISSION_MISSING`；每插件最多 3 个、全局最多 8 个窗口，超出返回 `OVERLAY_LIMIT`。
 
 ## 最小页面
 

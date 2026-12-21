@@ -8,7 +8,7 @@
 - 注册表始终保留内置工作流 `builtin:stateful-agent`；`AgentRunManager` 按会话的 `workflowId` 解析，会话未绑定或插件已停用时回退内置工作流。`workflowId` 为空时不会选到插件工作流。
 - 插件停用、卸载或移除工作流声明时自动注销，并撤销该插件所有附件句柄（删除缓存目录）。
 - 清单声明了非空 `workflows` 时**必须**提供 `runtime`。
-- **外部插件会话绑定**：外部会话可在 `refresh` / `upsert` 会话行声明 `workflowId`（必须是本插件工作流）与可选 `mode`（`BUILD` / `PLAN` / `AUTO`，忽略大小写），用户也可在聊天页切换 / 清空工作流；有效绑定时，发消息由宿主直接执行该工作流的 `startTurn` 回合，并把本回合的用户提问、assistant 与 tool 消息持久化到宿主覆盖存储，打开会话时与插件回放按 id 或同角色同正文合并去重（仅覆盖存储的用户提问插回对应回复前）；删除外部会话（`deleteSession` / `host.sessions.remove`）或卸载插件时一并清理（详见 [sessions.md](sessions.md)）。
+- **外部插件会话绑定**：外部会话可在 `refresh` / `upsert` 会话行声明 `workflowId`（必须是本插件工作流）与可选 `mode`（`BUILD` / `PLAN` / `AUTO` / `EXPERT`，忽略大小写），用户也可在聊天页切换 / 清空工作流；有效绑定时，发消息由宿主直接执行该工作流的 `startTurn` 回合，并把本回合的用户提问、assistant 与 tool 消息持久化到宿主覆盖存储，打开会话时与插件回放按 id 或同角色同正文合并去重（仅覆盖存储的用户提问插回对应回复前）；删除外部会话（`deleteSession` / `host.sessions.remove`）或卸载插件时一并清理（详见 [sessions.md](sessions.md)）。
 
 ## 进程侧协议
 
@@ -34,7 +34,7 @@
 | `sessionId` | 当前会话 id（可能为空串） |
 | `turnId` | 本轮 UUID；后续事件与附件都用它关联 |
 | `userRequest` | 用户输入文本 |
-| `mode` | 当前模式小写，如 `agent` / `plan` |
+| `mode` | 当前模式小写：`build` / `plan` / `auto` / `expert` |
 | `workspacePath` | 当前工作区根路径（可能为空） |
 | `providerId?` / `model?` | 当前会话所选供应商 / 模型（非空时才出现） |
 | `reasoningEffort?` | 当前会话推理强度（非空时才出现） |
@@ -110,7 +110,7 @@ definePlugin({
 | `compaction.started` | `estimatedTokens?` | 压缩开始 |
 | `compaction.finished` | 可带 `workflowState?` | 压缩结束 |
 | `compaction.failed` | `message` 或 `reason` | 压缩失败 |
-| `modeChanged` | `mode`（`agent` / `plan` 等，大小写不敏感） | 模式切换 |
+| `modeChanged` | `mode`（`build` / `plan` / `auto` / `expert`，大小写不敏感） | 模式切换 |
 | `turn.failed` / `workflow.failed` / `failed` / `error` | `error` 或 `message`、`code?` | 终止为失败（错误码缺省沿用 `code`） |
 | `turn.completed` / `workflow.completed` / `completed` | 可带 `workflowState?` | 终止为完成（带 `workflowState` 时先持久化） |
 | `turn.cancelled` / `workflow.cancelled` | `reason?` | 终止为失败，错误码 `CANCELLED` |

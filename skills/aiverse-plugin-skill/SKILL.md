@@ -222,7 +222,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - [ ] 每个 `tools[].handler` 都在真机调用成功。
 - [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 106 个方法内且已声明对应授权；SDK 0.2.0 源码已放行 6 种 invoke 方法。
 - [ ] 页面在 WebView 里能加载，相对资源无 404；`aicode` 桥调用有 `try/catch`。
-- [ ] 所有需要单独授权的贡献（Shizuku、SSH、浮层、备份、模型）都写了 `purpose`。
+- [ ] 所有需要 `purpose` 的授权型贡献（Shizuku、SSH、浮层、备份、模型）都写了用途；浮层另需 App 的系统悬浮窗权限，首次创建会自动记录授权。
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
 - [ ] 包里没有 `node_modules`、`.git`、测试数据、真实 Key。
 

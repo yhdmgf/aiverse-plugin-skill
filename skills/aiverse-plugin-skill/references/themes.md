@@ -42,7 +42,7 @@
     "dark": { "background": "#1C1B1F", "foreground": "#E6E1E5", "comment": "#8B949E", "string": "#A5D6FF", "keyword": "#FF7B72", "number": "#79C0FF", "function": "#D2A8FF", "type": "#FFA657", "variable": "#E6E1E5", "constant": "#79C0FF", "operator": "#E6E1E5" }
   },
   "icons": {
-    "chat": { "file": "assets/chat.png", "lightColor": "#1C1B1F", "darkColor": "#E6E1E5" }
+    "chat.menu": { "file": "assets/chat.png", "lightColor": "#1C1B1F", "darkColor": "#E6E1E5" }
   },
   "iconColors": {
     "light": { "normal": "#1C1B1F", "muted": "#79747E", "selected": "#6750A4" },
@@ -59,11 +59,11 @@
 | `schemaVersion` | 是 | 只能为 `1` |
 | `name` | 是 | 1–80 字符，不含 ISO 控制字符 |
 | `app` | 否 | `{ light, dark }`，各 10 个 `#RRGGBB` 种子色：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`；`light.background` 亮度必须 ≥ 0.5，`dark.background` 亮度必须 < 0.5 |
-| `icons` | 否 | 最多 256 项；key 符合 `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$` 且 ≤ 80 字符；每项含 `file?`（.png/.webp ≤ 256 KiB）、`lightColor?`、`darkColor?` 至少一个；颜色必须是 `#RRGGBB` |
+| `icons` | 否 | 最多 256 项；key 符合 `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$`（至少一个点，如 `chat.menu`）且 ≤ 80 字符；每项含 `file?`（.png/.webp ≤ 256 KiB，最大边 ≤ 256 px，必须带透明通道）、`lightColor?`、`darkColor?` 至少一个；颜色必须是 `#RRGGBB` |
 | `iconColors` | 否 | `{ light?, dark? }`，每组可选 `normal`、`muted`、`selected` 三个 `#RRGGBB`；两组不能同时为空 |
 | `terminal` | 否 | `{ background, foreground, cursor, ansi[16] }`，全部 `#RRGGBB`；`ansi` 必须恰好 16 个 |
 | `editor` | 否 | `{ light?, dark? }` 至少一个；每组必填 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`；`light.background` 亮度 ≥ 0.5，`dark.background` 亮度 < 0.5 |
-| `background` | 否 | `{ file, opacity? }`；图片 .png/.webp/.jpg/.jpeg ≤ 4 MiB；`opacity` 范围 0–0.2，默认 0.15 |
+| `background` | 否 | `{ file, opacity? }`；图片 .png/.webp/.jpg/.jpeg ≤ 4 MiB，最大边 ≤ 8192 px 且总像素 ≤ 2400 万；`opacity` 范围 0–0.2，默认 0.15 |
 
 - 以上至少提供一个外观槽位（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background` 任一有数据），否则报 `CONTAINS_INVALID`（`theme: no appearance data`）。
 - 所有资产路径：长度 1–200、最多 8 层、不含反斜杠/控制字符、不能有空段/`.`/`..`，且解析后必须仍在主题文件所在插件目录内；文件必须存在且非空。

@@ -122,7 +122,7 @@
 | `file` | 包内相对路径；skills / agents 为 `.md`，mcp 为 `.json` |
 
 - 技能 / 子代理 Markdown 单文件 ≤ 512 KiB；正文为空会被判 `CONTENT_INVALID`。技能名由宿主生成为 `<插件ID>:<内容id>`，文件里的 `name` 被忽略；启用后技能出现在系统提示词技能清单、`/` 菜单与「设置 → 技能」的「插件提供」分组，子代理列在「设置 → 子代理」的「插件提供」分组（只能查看，不能在该页编辑/删除，随插件启停）。
-- 子代理定义里不允许写 `provider` / `model`——插件子代理一律继承父会话。`inject` 可用 `base`、`mainRules`、`skills`、`memory`、`projectRules`（默认 `[base, skills, memory, projectRules]`；单独写 `none` 不注入任何内容）；`reasoningEffort` 支持 `none` / `auto` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`（忽略大小写，非法或省略继承主会话）。
+- 子代理定义里不允许写 `provider` / `model`——插件子代理一律继承父会话。`mode` 可用 `build` / `plan` / `auto` / `expert`（忽略大小写及 `-` / `_`），仅可收紧不可放大；`inject` 可用 `base`、`mainRules`、`skills`、`memory`、`projectRules`（默认 `[base, skills, memory, projectRules]`；单独写 `none` 不注入任何内容）；`reasoningEffort` 支持 `none` / `auto` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`（忽略大小写，非法或省略继承主会话）。
 - MCP 文件 ≤ 256 KiB，必须能解析出非空 `mcpServers`；服务器名会被命名空间化为 `plugin__<id>__<refId>__<name>`。插件安装、启用、停用或更新后宿主会自动重新加载 MCP 配置；stdio 服务器在当前工作区的容器或 SSH 后端启动进程。
 
 ### tools

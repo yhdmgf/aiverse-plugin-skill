@@ -2,8 +2,6 @@
 
 `plugin.json` 是插件的唯一入口。宿主只加载清单里列出的内容，并对字段做白名单校验；**无法识别的字段和贡献类型会直接拒绝安装，不会静默忽略**。
 
-规则来源：`feature/plugins/domain/PluginManifestParser.kt`、`domain/newmodel/PluginContent.kt`。
-
 ## 最小可用清单
 
 ```json

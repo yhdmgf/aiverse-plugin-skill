@@ -1,6 +1,6 @@
 # 二进制 IPC 与流式传输
 
-规则来源：`runtime/PluginBinaryChannel.kt`、`PluginBinaryCodec.kt`、`PluginProcessTransport.kt`、`PluginRuntimeManager.kt` 与 SDK `src/ipc.ts`。SDK 包版本仍是 `0.2.0`，但源码已包含这套实现。
+SDK 包版本仍是 `0.2.0`，但已包含这套实现。
 
 ## 启动与握手
 

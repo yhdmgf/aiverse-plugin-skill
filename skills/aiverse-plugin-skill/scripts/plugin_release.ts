@@ -3,7 +3,7 @@
  * AiVerse 插件发布器（Skill 唯一内置工具）：清单/包校验 → 商店索引预检 → 源码仓库 → GitHub Actions 发 Release 资产 → 向商店索引仓库提 PR → 跟踪 CI。
  *
  * 清单校验已并入本文件：`--check` 会先跑完整的清单校验
- * （逐条对齐宿主 PluginManifestParser.kt 与 domain/newmodel/PluginContent.kt），再按商店索引
+ * （逐条对齐宿主清单解析与内容校验规则），再按商店索引
  * schema 预检条目，全部通过才进入联网的发布步骤。
  *
  * 流程（对齐 yhdmgf/aiverse-plugins 与 yhdmgf/aiverserules 当前实现）：
@@ -3255,7 +3255,7 @@ export type IndexEntry = {
 
 /* ------------------------------------------------------------------ *
  * 凭据：~/.aiverse/git-credentials（Base64 后整体反转的混淆格式，旧版明文兼容）
- * 对应 app/src/main/java/com/aiverse/feature/credentials/data/repository/FileCredentialRepository.kt
+ * 对应宿主凭据存储位置
  * ------------------------------------------------------------------ */
 
 export type GitCredential = { host: string; username: string; token: string };

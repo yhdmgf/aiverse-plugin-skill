@@ -104,7 +104,7 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 - `provider.model.added` / `provider.model.removed` 由用户在设置中保存插件提供商配置时触发：宿主比较保存前后模型集合，新增/移除的每个模型各发一条；`providerId` 为 `plugin:<pluginId>:<localId>`，只发给拥有该提供商的插件自身。`chat.approval.changed` 覆盖工具授权（`tool`）、计划审批（`plan`）与结构化提问（`question`），每个挂起请求有独立 `requestId`，从 `pending` 到 `resolved` 或 `cancelled`，多个请求排队时逐条派发。
 - `chat.reasoning_effort.changed` 在实际改变档位时派发（相同时不派发）：本地会话由 `SessionUseCase.updateReasoningEffort` 更新（包括 UI / Web 手动切换推理强度，以及切模型后自动收敛档位）；外部会话在聊天页切换档位时由 `AIAgentViewModel.setSessionReasoningEffort` 调用 `PluginSessionSourceService.updateReasoningEffort` 更新摘要并派发（`sessionSource=external`，带 `pluginId`、`sourceKey`）；`previousEffort` 为 `null` 表示此前未记录。
 - `plugin.installed` / `plugin.enabled` 异步派发；`plugin.disabled` / `plugin.uninstalled` 在状态变更前同步等待（≤ 10 秒，超时或失败后继续）；这四个事件只发给插件自身。`backup.import.finished` 仅在还原成功且该插件区段非空时派发。
-- 以上以宿主 `PluginObservationEvents.kt` / `PluginHookDispatcher.kt` 实际派发为准；SDK `types/host.d.ts` 的 `PluginObservationPayloads` 字段形状已对齐。`chat.reasoning_effort.changed` 已覆盖本地会话与外部会话；外部会话切换时会同时更新活跃外部会话摘要的 `reasoningEffort`。
+- 以上与宿主实际派发一致。`chat.reasoning_effort.changed` 已覆盖本地会话与外部会话；外部会话切换时会同时更新活跃外部会话摘要的 `reasoningEffort`。
 
 ## transform：可写事件
 

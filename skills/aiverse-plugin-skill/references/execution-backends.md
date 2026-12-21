@@ -1,6 +1,6 @@
 # 插件执行后端（contributes.executionBackends）
 
-插件可以把一个「执行后端」注册进宿主的全局 `ExecutionBackendRegistry`：模型 / Agent 选到该后端后，文件读写、命令执行、终端都转发给插件进程的 handler。规则来源：`PluginManifestParser.kt`、`PluginExecutionBackendAdapter.kt`、`PluginExecutionBackendRegistrar.kt`、`PluginBackendSupport.kt`、`PluginFileAccessProvider.kt`、`PluginCommandEngine.kt`、`PluginTerminalSessionProvider.kt`、`PluginBackendWorkspace.kt`、`PluginWorkspaceHostService.kt`、`WorkspaceRepository.kt`。
+插件可以把一个「执行后端」注册进宿主的全局 `ExecutionBackendRegistry`：模型 / Agent 选到该后端后，文件读写、命令执行、终端都转发给插件进程的 handler。
 
 ## 注册与生命周期
 

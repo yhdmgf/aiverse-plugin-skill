@@ -8,7 +8,7 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 
 **模式与事件必须匹配**，写错会在安装时被拒绝：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display` 只能是 `transform`；`agent.permission.review` 只能是 `review`；其余只能是 `observe`。
 
-## 事件总表（27 个）
+## 事件总表（34 个）
 
 | 事件 | 时机 | 模式 |
 |---|---|---|
@@ -17,10 +17,17 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `workspace.changed` | 当前工作区切换 | observe |
 | `chat.session.created` | 新建会话后（`source`: `user` / `plugin` / `subagent`） | observe |
 | `chat.session.selected` | 切换到另一个会话（含外部插件会话） | observe |
+| `chat.session.deleted` | 会话删除成功后（本地级联删除的子会话逐个通知；外部会话源会话被宿主删除也会通知） | observe |
+| `chat.session.rewound` | 会话回滚到某条消息并实际执行后（`option`: `code` / `conversation` / `both`） | observe |
 | `chat.model.changed` | 会话模型变更（含外部插件会话） | observe |
 | `chat.mode.changed` | 会话模式（BUILD/PLAN/AUTO）变更（`source`: `user` / `agent` / `goal`，含外部插件会话） | observe |
-| `chat.messages.changed` | 会话消息列表变化（80ms 合并） | observe |
-| `chat.approval.changed` | 工具审批状态变化 | observe |
+| `chat.reasoning_effort.changed` | 本地会话推理强度实际变化（UI/Web 切换，或切模型后自动收敛档位） | observe |
+| `chat.messages.changed` | 消息落库或外部工作流回合结束后（80ms 合并；不含编辑、删除与回滚） | observe |
+| `chat.message.edited` | 使用者编辑消息正文后（本地与外部会话都触发；外部另带编辑后 `content`） | observe |
+| `chat.messages.deleted` | 使用者删除消息后（本地与外部会话都触发；删用户消息时含连带后续消息） | observe |
+| `chat.approval.changed` | 审批状态变化（工具 / 计划 / 提问） | observe |
+| `provider.model.added` | 用户保存插件提供商配置后，模型列表新增模型（只发给拥有该提供商的插件） | observe |
+| `provider.model.removed` | 用户保存插件提供商配置后，模型列表移除模型（只发给拥有该提供商的插件） | observe |
 | `chat.message.display` | 本机原生聊天助手展示文本渲染前（只影响展示） | transform |
 | `agent.run.started` | 一轮对话开始处理 | observe |
 | `agent.run.finished` | 一轮对话结束（成功 / 失败 / 取消） | observe |
@@ -40,7 +47,7 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `backup.export.before` | 备份写入归档前 | observe |
 | `backup.import.finished` | 还原完成、区段已解到暂存目录 | observe |
 
-> 观察型 22 个、transform 4 个（`agent.tool.before` / `agent.tool.after` / `agent.http.before` / `chat.message.display`）、review 1 个（`agent.permission.review`）。`chat.message.display` 还需要用户单独授权，见下文。
+> 观察型 29 个、transform 4 个（`agent.tool.before` / `agent.tool.after` / `agent.http.before` / `chat.message.display`）、review 1 个（`agent.permission.review`）。`chat.message.display` 还需要用户单独授权，见下文。
 
 ## 载荷
 
@@ -73,22 +80,31 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `app.foreground.changed` | `isForeground`（无 agent 公共字段） |
 | `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`、`backendId`（后两者无工作区时为 `null`；无 agent 公共字段） |
 | `chat.session.created` | `sessionId`、`source`（`user` = 界面/Web 新建，`plugin` = 插件调用 `host.chat.createSession`，`subagent` = 子代理会话；无 agent 公共字段） |
-| `chat.session.selected` | `sessionId`（无 agent 公共字段） |
-| `chat.model.changed` | `sessionId`、`providerId`、`model`、`previousProviderId`、`previousModel`（字段值可为 `null`；无 agent 公共字段） |
-| `chat.mode.changed` | `sessionId`、`mode`、`previousMode`、`source`（`user` = 工具栏切换，`agent` = Agent 在计划模式切换，`goal` = `/goal` 强制回 BUILD；无 agent 公共字段） |
+| `chat.session.selected` | `sessionId`、`sessionSource`（`local` / `external`；外部会话另带 `pluginId`、`sourceKey`；无 agent 公共字段） |
+| `chat.session.deleted` | `sessionId`、`sessionSource`；外部会话另带 `pluginId`、`sourceKey`（无 agent 公共字段） |
+| `chat.session.rewound` | `sessionId`、`messageId`、`option`（`code` / `conversation` / `both`；外部仅回滚会话为 `conversation`）、`sessionSource`；外部另带 `pluginId`、`sourceKey`（无 agent 公共字段） |
+| `chat.model.changed` | `sessionId`、`providerId`、`model`、`previousProviderId`、`previousModel`（字段值可为 `null`）、`sessionSource`；外部另带 `pluginId`、`sourceKey`（无 agent 公共字段） |
+| `chat.mode.changed` | `sessionId`、`mode`、`previousMode`、`source`（`user` = 工具栏切换，`agent` = Agent 在计划模式切换，`goal` = `/goal` 强制回 BUILD）、`sessionSource`；外部另带 `pluginId`、`sourceKey`（无 agent 公共字段） |
+| `chat.reasoning_effort.changed` | `sessionId`、`previousEffort`、`effort`（可为 `null` / 档位名）、`sessionSource`（当前调用点为本地会话即 `local`；SDK 类型另含外部可选 `pluginId`、`sourceKey`；无 agent 公共字段） |
 | `chat.messages.changed` | `sessionId`（无 agent 公共字段） |
-| `chat.approval.changed` | `sessionId`、`requestId`、`kind`（当前仅 `tool`）、`status`（`pending` / `resolved`；无 agent 公共字段） |
+| `chat.message.edited` | `sessionId`、`messageId`、`sessionSource`；外部会话另带编辑后的 `content`、`pluginId`、`sourceKey`（本地不带正文；无 agent 公共字段） |
+| `chat.messages.deleted` | `sessionId`、`messageIds`、`sessionSource`；外部会话另带 `pluginId`、`sourceKey`（无 agent 公共字段） |
+| `chat.approval.changed` | `sessionId`、`requestId`、`kind`（`tool` / `plan` / `question`）、`status`（`pending` / `resolved` / `cancelled`；无 agent 公共字段） |
+| `provider.model.added` / `provider.model.removed` | `providerId`、`model`、`source: "user"`（不推页面；只发给拥有该提供商的插件自身） |
 | `chat.message.display` | `sessionId`、`messageId`、`text`（无 agent 公共字段） |
 | `plugin.*` | `pluginId`、`version`；`installed` 另带 `installedAt`、`previousVersion`（首次安装为 `null`） |
 | `backup.export.before` | `dir` = `data://backup-export` |
 | `backup.import.finished` | `dir` = `data://backup-import`、`files`、`stats` |
 
-- `workspace.changed` 的两个 key 是 `backendId:id:path` 的不透明 SHA-256 摘要，不是路径，不应解析或当路径使用。
-- `chat.*` 观察事件只针对当前工作区的会话派发：会话不属于当前工作区、或后台运行绑定其他工作区时直接丢弃，不会串到前台项目；`chat.messages.changed` 在 80ms 内合并同一会话的连续变更。
-- 外部插件会话不在本地会话表中，但 `chat.session.selected` / `chat.model.changed` / `chat.mode.changed` 可凭事件携带的 `workspacePath` 解析工作区，只要与当前工作区一致就照常派发；其余 `chat.*` 仍要求会话属于本地会话表。
-- 插件页面也可通过 `aicode.events.on` 收到同名观察事件（与 observe Hook 共用 payload），但只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制）；页面隐藏或工作区不匹配时事件被丢弃、不排队。
+- `workspace.changed` 的两个 key 是 `backendId:id:path` 的不透明 SHA-256 摘要，不是路径，不应解析或当路径使用。`chat.*` 的 `providerId` / `model` 及 `previous*` 在未绑定或首次变化时可能为 `null`。
+- 只读事件 payload 不包含消息正文、工具参数、工具结果和模型输出；唯一例外是外部会话的 `chat.message.edited` 会用 `content` 带编辑后的正文，供所属来源插件同步自己的消息存储。`chat.*` 仅开放当前工作区会话：本地会话按宿主记录归属，外部会话按工作区绑定归属；payload 用 `sessionSource` 区分两者，外部事件另带 `pluginId`、`sourceKey`；外部来源内部自行发生的变更不当作本地写入。
+- `chat.*` 观察事件只针对当前工作区的会话派发：会话不属于当前工作区、或后台运行绑定其他工作区时直接丢弃，不会串到前台项目；`chat.messages.changed` 在 80ms 内合并同一会话的连续变更。外部插件会话不在本地会话表中，但 `chat.session.selected` / `chat.session.deleted` / `chat.session.rewound` / `chat.model.changed` / `chat.mode.changed` / `chat.reasoning_effort.changed` / `chat.message.edited` / `chat.messages.deleted` 可凭显式来源身份或 `workspacePath` 解析工作区并通过归属校验；其余 `chat.*`（含 `chat.messages.changed`）仍要求本地会话。
+- 插件页面也可通过 `aicode.events.on` 收到同名观察事件（与 observe Hook 共用 payload，共 13 个：`app.foreground.changed`、`workspace.changed` 与 11 个 `chat.*`，见 [pages-slots.md](pages-slots.md)），但只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制）；页面隐藏或工作区不匹配时事件被丢弃、不排队。`provider.model.added` / `provider.model.removed` 不推给页面。
+- 删除类 `chat.session.deleted` 在删除成功后发出：本地级联删除的子会话逐条通知（含空会话回收、删除工作区会话清理）；外部会话删除后仍凭显式来源身份派发。`chat.session.rewound` 的 `option` 是实际回滚范围：只恢复代码检查点为 `code`、只回滚会话为 `conversation`、两者都执行为 `both`；外部会话仅支持会话回滚，统一为 `conversation`。`chat.messages.deleted` 的 `messageIds` 包含删除用户消息时连带移除的后续消息。`chat.messages.changed` 在消息落库后派发（同长度内容修改、非末尾消息更新/重生成、后台会话落库都会触发），外部会话工作流回合持久化结束后也会派发一次。
+- `provider.model.added` / `provider.model.removed` 由用户在设置中保存插件提供商配置时触发：宿主比较保存前后模型集合，新增/移除的每个模型各发一条；`providerId` 为 `plugin:<pluginId>:<localId>`，只发给拥有该提供商的插件自身。`chat.approval.changed` 覆盖工具授权（`tool`）、计划审批（`plan`）与结构化提问（`question`），每个挂起请求有独立 `requestId`，从 `pending` 到 `resolved` 或 `cancelled`，多个请求排队时逐条派发。
+- `chat.reasoning_effort.changed` 在 `SessionUseCase.updateReasoningEffort` 实际改变档位时派发（相同时不派发）：包括 UI / Web 手动切换推理强度，以及切模型后自动收敛档位；`previousEffort` 为 `null` 表示此前未记录。
 - `plugin.installed` / `plugin.enabled` 异步派发；`plugin.disabled` / `plugin.uninstalled` 在状态变更前同步等待（≤ 10 秒，超时或失败后继续）；这四个事件只发给插件自身。`backup.import.finished` 仅在还原成功且该插件区段非空时派发。
-- 以上以宿主 `PluginObservationEvents.kt` / `PluginHookDispatcher.kt` 实际派发为准；SDK `types/host.d.ts` 的 `PluginObservationPayloads` 字段形状已对齐，宿主实际派发枚举子集（`chat.session.created` 的 `source` 见上表，`chat.mode.changed` 的 `source` 为 `user` / `agent` / `goal`，`chat.approval.changed` 的 `kind` 仅 `tool`、`status` 仅 `pending` / `resolved`）。
+- 以上以宿主 `PluginObservationEvents.kt` / `PluginHookDispatcher.kt` 实际派发为准；SDK `types/host.d.ts` 的 `PluginObservationPayloads` 字段形状已对齐。`chat.reasoning_effort.changed` 目前只由本地会话更新产生，外部会话字段为类型预留。
 
 ## transform：可写事件
 
@@ -214,4 +230,4 @@ const handlers = {
 };
 ```
 
-观察型 hook 不需要返回值；抛错会计入熔断计数。需要写日志时可直接 `console.error`，或返回 `{ logs: [...] }`（≤ 50 行、单行 ≤ 500 字符）。
+观察型 hook 不需要返回值；抛错会计入熔断计数。需要写日志时可直接 `console.error`，或返回 `{ logs: [...] }`（≤ 50 行、单行 ≤ 500 字符）。`stderr`、返回的 `logs` 和 SDK `log()` 都会写入应用日志，tag 为 `plugin:<pluginId>`，与宿主默认记录的插件交互日志共用。

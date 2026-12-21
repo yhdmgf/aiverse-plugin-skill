@@ -40,8 +40,8 @@
 | `license` | 是 | 1–100 字符 |
 | `icon` | 否 | 包内 `.png` / `.webp`（≤ 256 KiB）或内置图标名 |
 | `engines` | 是 | 只接受 `{ "pluginApi": "范围" }` |
-| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / sessions / executionBackends / workflows / 动作入口时必填；纯 themes（主题包）不需要 |
-| `contributes` | 否 | 见下；纯 `styleTokens` 或纯 `themes` 插件可省略其他内容（contributes 本身仍要有键） |
+| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / sessions / executionBackends / workflows / 动作入口时必填；纯 themes（主题包）不需要，且主题清单禁止同时声明 runtime |
+| `contributes` | 否 | 见下；纯 `styleTokens` 插件可省略其他内容（contributes 本身仍要有键）；声明非空 `themes` 时整个清单必须是纯主题包，不能再加任何其它贡献 |
 | `configPage` | 否 | 包内 `.html` / `.htm`；写在 `contributes.configPage` 也可，两处都有时以 contributes 为准 |
 | `styleTokens` | 否 | 与 `contributes.styleTokens` 同义，后者优先 |
 
@@ -108,7 +108,7 @@
 
 ## contributes
 
-`contributes` 是对象，允许的键**恰好 23 个**；每个数组上限 64 项（`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
+`contributes` 是对象，允许的键**恰好 23 个**；每个数组上限 64 项（`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16；`themes` 为 1–8 且仅限纯主题包），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
 
 ### 引用型：skills / agents / mcp
 
@@ -152,7 +152,7 @@
 - `mode` 必须与事件匹配：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display` 只能是 `transform`；`agent.permission.review` 只能是 `review`；其余事件只能是 `observe`。
 - 写备份事件（`backup.*`）必须同时声明 `contributes.backup`。
 - `chat.message.display` 需要用户在插件详情中显式开启「聊天展示授权」，未授权时不会收到事件。
-- 事件全集（27 个）与载荷见 [hooks.md](hooks.md)。
+- 事件全集（34 个）与载荷见 [hooks.md](hooks.md)。
 
 ### uiEntries
 
@@ -288,7 +288,8 @@
 { "id": "midnight", "file": "themes/midnight.json" }
 ```
 
-- 引用型数组，最多 64 项；每项只允许 `id`、`file`，`file` 必须是包内 `.json` 文件。
+- 引用型数组，**1–8 项**；每项只允许 `id`、`file`，`file` 必须是包内 `.json` 文件。
+- 声明非空 `themes` 时必须是**纯主题清单**：禁止顶层 `runtime`、`configPage` 与 `contributes.configPage`，也禁止再声明 skills / agents / languages / completions / languageServers / workspaceTools / uiEntries / tools / hooks / mcp / executionBackends / workflows / sessions / sessionSources / shizuku / overlay / backup / modelAccess / providers / styleTokens（分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`）。
 - 主题 JSON 格式（`schemaVersion: 1`、`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`）、亮度与资产限制见 [themes.md](themes.md)。
 - **不需要 `runtime`**；安装/加载时解析并校验 JSON 与资产，失败报 `CONTENT_INVALID`；无需进程即可在设置中按槽位选用。
 

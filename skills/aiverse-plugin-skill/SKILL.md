@@ -1,13 +1,13 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 301b912 源码）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 7569392 源码）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `301b912`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网 docs-site 停留在 `944807b`，`301b912` 的新行为差异见文末「官网 docs-site 差异」。
+适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `7569392`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网 docs-site 已同步到 PR #769 / #770，PR #771 的新增事件与默认模型接口差异见文末「官网 docs-site 差异」。
 
 ## 模块参考文档
 
@@ -127,7 +127,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `overlay` | 对象 | 1（≤ 3 个浮层） | 否 |
 | `configPage` | 字符串 | 1 | 否 |
 | `styleTokens` | 对象 | 20 字段 | 否 |
-| `themes` | 数组 | 64 | 否（纯 JSON + 资产） |
+| `themes` | 数组 | 1–8（仅纯主题插件） | 否（纯 JSON + 资产，不能混入其他贡献） |
 
 数组项的 `id` 统一用 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，同一数组内不能重复。
 
@@ -157,13 +157,14 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - 设置页槽位只接受页面；文件树 / 编辑器选区只接受动作；`backup.data` 必须配合 `contributes.backup` 与 `backup.export.before`。
 - 同一插件在每个槽位最多 2 个入口（`backup.data` 为 1）。
 
-### Hook 的 27 个事件
+### Hook 的 34 个事件
 
-- 观察型（22 个）：`app.started`、`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.model.changed`、`chat.mode.changed`、`chat.messages.changed`、`chat.approval.changed`、`agent.run.started`、`agent.run.finished`、`agent.request.started`、`agent.request.finished`、`agent.tool.started`、`agent.tool.finished`、`agent.compaction`、`plugin.installed`、`plugin.uninstalled`、`plugin.enabled`、`plugin.disabled`、`backup.export.before`、`backup.import.finished`。
+- 观察型（29 个）：`app.started`、`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.session.deleted`、`chat.session.rewound`、`chat.model.changed`、`chat.mode.changed`、`chat.reasoning_effort.changed`、`chat.messages.changed`、`chat.message.edited`、`chat.messages.deleted`、`chat.approval.changed`、`provider.model.added`、`provider.model.removed`、`agent.run.started`、`agent.run.finished`、`agent.request.started`、`agent.request.finished`、`agent.tool.started`、`agent.tool.finished`、`agent.compaction`、`plugin.installed`、`plugin.uninstalled`、`plugin.enabled`、`plugin.disabled`、`backup.export.before`、`backup.import.finished`。
 - 改写型（必须 `mode: "transform"`，4 个）：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display`。
 - 代审核（必须 `mode: "review"`）：`agent.permission.review`。
 - 备份：`backup.export.before`、`backup.import.finished`，必须同时声明 `contributes.backup`。
 - `chat.message.display` 需用户在插件详情打开「聊天展示授权」，只改展示不改数据库；返回 `{replacements:[{token,text}]}`，且 token 必须是 `{{AICODE_REDACT:<本插件ID>:<id>}}`，单插件 2 秒 / 合计 3 秒。
+- `provider.model.added` / `provider.model.removed` 只在用户保存插件提供商的模型列表且新增/移除模型时触发，只发给拥有该提供商的插件自身，不推送到页面。
 
 ### 授权耦合
 
@@ -191,46 +192,53 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 页面类 HTML | configPage / uiEntries 页面 / overlay 页面 / `workspaceTools.pageFile` 均 ≤ 2 MiB |
 | 编辑器补全词表 | ≤ 256 KiB |
 
-### 近期新增能力速查（30e456a～301b912）
+### 近期新增能力速查（30e456a～7569392）
 
 - **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
 - **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
 - **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；`refresh` / `readMessages` / `readAttachment` / `createSession` / `deleteSession` / `renameSession` / `pinSession` 均已接通，`watchMessages` 仅作为通知调用，打开发送仍不支持。详见 [sessions.md](references/sessions.md)。
-- **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择，无需 runtime。详见 [themes.md](references/themes.md)。
+- **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择；1–8 项且必须为纯主题包（不能带 runtime 或其它贡献）。详见 [themes.md](references/themes.md)。
 - **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入 `WorkspaceRepository`。详见 [execution-backends.md](references/execution-backends.md)。
 - **工作流**：`startTurn` 新增 `providerId` / `model` / `reasoningEffort` 与最多 20 条 `recentMessages`；附件同时收集普通文件与图片；SDK 支持异步生成器流式事件；二进制流超时 30 分钟（NDJSON 回退 300 秒）。详见 [workflows.md](references/workflows.md)。
 - **依赖缓存与镜像**：`runtime.dependencies` 按依赖清单/锁文件指纹缓存到 `dependencies/<pluginId>/<fingerprint>` 并链接 `node_modules` / `.venv`；插件进程新增 `AICODE_PLUGIN_VERSION` 与可选的 `AICODE_GITHUB_MIRROR`。
 - **编辑器动作 edits**：`editor.selection.menu` 动作可返回 `{message, edits:[{startLine,startColumn,endLine,endColumn,newText}]}` 回写编辑器（1 基、end 半开，≤100 条，版本/越界/重叠整批拒绝）。详见 [pages-slots.md](references/pages-slots.md)。
 - **聊天展示授权**：`chat.message.display` 改为真实可用的 transform 事件，需用户授权，只替换本插件 `{{AICODE_REDACT:<pluginId>:...}}` 占位符。详见 [hooks.md](references/hooks.md)。
-- **观察事件补齐**：`workspace.changed` / `chat.model.changed` / `chat.mode.changed` / `chat.approval.changed` / `plugin.installed` 带 `previous*` 等完整字段；`chat.*` 只派发当前工作区会话，`chat.messages.changed` 80ms 合并；页面 `aicode.events.on` 也能收到 8 个只读观察事件（仅当前可见且属于当前工作区的页面，隐藏丢弃不排队）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **观察事件补齐**：`workspace.changed` / `chat.model.changed` / `chat.mode.changed` / `chat.approval.changed` / `plugin.installed` 带 `previous*` 等完整字段；`chat.*` 只派发当前工作区会话，`chat.messages.changed` 80ms 合并；页面 `aicode.events.on` 可收到 13 个只读观察事件（仅当前可见且属于当前工作区的页面，隐藏丢弃不排队）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
 - **备份页数据槽**：`backup.data` 已挂载到备份页「选择导出数据」，需 `contributes.backup` + `backup.export.before`，授权后可勾选并参与导出/还原；备份导出单文件 ≤ 8 MiB、单插件 ≤ 64 MiB，宿主在读取前与读取过程中限流。详见 [hooks.md](references/hooks.md)。
 - **静态 providers**：`contributes.providers` 由宿主在启用时直接写入，无需 `runtime`；只有运行时 `host.providers.register` / 改端口 / 补模型 / 维护 Key 才需要进程。详见 [manifest.md](references/manifest.md)。
 - **工作区工具抽屉接入**：右侧「项目工具」抽屉与「全部工具」库打通，把插件 `workspaceTools` 添加到当前项目后点击即可加载 `pageFile`；项目配置存 `<工作区>/.aiverse/tools.json`，插件停用 / 卸载 / 更新后不再提供的工具会自动从项目配置清理。
 - **兼容接口补齐**：`host.ports.*` 采用官方 `{port, localPort?, host?} → {id, localPort, remoteHost, remotePort, url, direct}` 形状并兼容旧字段；`host.sessions.upsert` 改为按 `sessionId` 增量新增/覆盖（`replaceAll` 才整体替换）；`host.terminal.poll` 在命令结束后返回 `state: "finished"` 与真实 `exitCode`（被停止为 `cancelled`）。
-- **外部会话工作流回合**：`refresh` 会话行新增 `workflowId`（同插件工作流）；绑定时发消息优先由宿主执行 `startTurn`，流式事件投影到覆盖层；assistant/tool 消息持久化到 App 私有 `plugin-workflow-messages` 覆盖存储并与插件回放合并去重；不支持附件的插件工作流会在附件入口/入队前拒绝附件。详见 [sessions.md](references/sessions.md) 与 [workflows.md](references/workflows.md)。
-- **观察事件补全**：`chat.session.created` 的 `source` 扩展为 `user` / `plugin` / `subagent`；`chat.mode.changed` 的 `source` 扩展为 `user` / `agent` / `goal`；外部插件会话的 `chat.session.selected` / `chat.model.changed` / `chat.mode.changed` 可凭 `workspacePath` 通过工作区归属校验并派发。详见 [hooks.md](references/hooks.md)。
+- **外部会话工作流回合**：`refresh` / `upsert` 会话行新增 `workflowId`（同插件工作流）与可选 `mode`（插件声明的初始模式，忽略大小写）；绑定时发消息优先由宿主执行 `startTurn`，流式事件投影到覆盖层；用户提问、assistant、tool 消息都持久化到 App 私有 `plugin-workflow-messages` 覆盖存储，并与插件回放按 id 或同角色同正文去重合并；删除外部会话或卸载插件会清理覆盖消息；不支持附件的插件工作流会在附件入口/入队前拒绝附件并保留草稿。详见 [sessions.md](references/sessions.md) 与 [workflows.md](references/workflows.md)。
+- **观察事件补全**：观察事件补齐至 29 个（总数 34）：新增 `chat.session.deleted`、`chat.session.rewound`、`chat.message.edited`、`chat.messages.deleted`、`chat.reasoning_effort.changed`；`chat.session.created` 的 `source` 为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 为 `user` / `agent` / `goal`；payload 带 `sessionSource`（`local` / `external`），外部会话事件另带 `pluginId`、`sourceKey`；外部会话支持 8 类会话/消息事件，页面可收到 13 个只读观察事件（`provider.model.*` 只走 Hook，不推页面）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **提供商模型事件**：用户保存插件提供商配置时按模型增删比较派发 `provider.model.added` / `provider.model.removed`，载荷 `{providerId, model, source:"user"}`，只派发给拥有该提供商的插件自身。详见 [hooks.md](references/hooks.md)。
+- **工作区默认模型**：新增宿主方法 `host.workspaces.setDefaultModel` 与 SDK `workspaces.setDefaultModel`（需 `executionBackends`，providerId 必须属于本插件）；支持工作区级与后端级默认，新建会话/空会话回退与 Agent 解析 provider 时优先于全局默认；插件卸载或移除后端时清理。详见 [execution-backends.md](references/execution-backends.md) 与 [host-api.md](references/host-api.md)。
+- **插件日志**：宿主默认记录每个插件与 App 的交互（进程启停、stderr、工具/Hook/槽位调用与耗时、页面与浮层宿主调用及错误码、页面 `console.error/.warn`、主框架加载失败），统一 tag 为 `plugin:<id>`；插件详情右上角日志按钮只看该插件；SDK `log()`、页面 `aicode.log.write`、handler `logs` 与宿主记录共用该 tag。详见 [packaging-release.md](references/packaging-release.md)。
+- **主题包独占与密钥保护**：声明非空 `contributes.themes` 时清单必须是纯主题插件（1–8 项，禁止 `runtime` / `configPage` / 其它贡献）；`host.secrets.set/delete` 遇到损坏或不支持 schema 的存储文件返回 `STORAGE_FAILED`，不覆盖原数据。详见 [themes.md](references/themes.md) 与 [host-api.md](references/host-api.md)。
 
 ---
 
 ## 交付前检查清单
 
 - [ ] 每个 `tools[].handler` 都在真机调用成功。
-- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 105 个方法内且已声明对应授权；SDK 0.2.0 源码已放行 6 种 invoke 方法。
+- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 106 个方法内且已声明对应授权；SDK 0.2.0 源码已放行 6 种 invoke 方法。
 - [ ] 页面在 WebView 里能加载，相对资源无 404；`aicode` 桥调用有 `try/catch`。
 - [ ] 所有需要单独授权的贡献（Shizuku、SSH、浮层、备份、模型）都写了 `purpose`。
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
 - [ ] 包里没有 `node_modules`、`.git`、测试数据、真实 Key。
 
-## 官网 docs-site 差异（2026-12-21，源码基线 301b912）
+## 官网 docs-site 差异（2026-12-21，源码基线 7569392）
 
-官网 `/advanced/plugin/`（与本仓库 `docs-site`）最后更新停在 `944807b`，`944807b` 及之前的内容已与源码对齐；以下 `301b912`（PR #767 / #768）的新行为尚未写入官网文档，以本技能与源码为准：
+官网 `/advanced/plugin/` 与本仓库 `docs-site` 已同步 PR #769 / #770（含外部会话、主题约束、日志与观察事件文档）；以下 `7569392`（PR #771）的新行为尚未写入 docs-site，以本技能与源码为准：
 
-| 文档 | 文档站现状 | 源码 `301b912` 实际行为 |
+| 文档 | docs-site 现状 | 源码 `7569392` 实际行为 |
 |---|---|---|
-| `hooks.md` / `page.md` | `chat.session.created` 的 `source` 仅 `user`，插件创建会话暂不派发；`chat.mode.changed` 仅 `user`（`agent` / `goal` 标为 SDK 预留） | `chat.session.created` 现在派发 `user` / `plugin` / `subagent`；`chat.mode.changed` 现在派发 `user` / `agent` / `goal` |
-| `hooks.md` / `page.md` | `chat.*` 只针对当前工作区的（本地）会话，会话不属于当前工作区即丢弃 | 外部插件会话的 `chat.session.selected` / `chat.model.changed` / `chat.mode.changed` 可凭 `workspacePath` 解析工作区并通过归属校验，匹配当前工作区时照常派发；其余 `chat.*` 仍要求本地会话 |
-| `session.md` | 会话摘要字段只有 `providerId` / `model` / `executionMode` / `isPinned` 等 | 新增 `workflowId`（两套协议均解析，trim ≤ 200 字符，同插件工作流）；宿主执行绑定工作流回合，把 assistant / tool 消息持久化到 App 私有 `plugin-workflow-messages` 覆盖存储，打开会话时与插件回放按 id 或 role+正文去重合并；会话 `mode` 由宿主 UI 切换记录，缺省 `BUILD` |
-| `workflows.md` | 只说未开启 `attachments` 能力时不传 `attachments` 字段 | `attachments: false` 的插件工作流会在附件入口 / 入队前直接拒绝附件并保留草稿（不是静默忽略）；绑定外部会话的插件工作流也可由宿主直接执行回合并持久化消息 |
+| `hooks.md`（中/英） | 仍写 31 个事件 / observe 26 个，缺少新事件行与说明 | 事件总数为 **34 个**（observe **29** 个）：新增 `chat.reasoning_effort.changed`、`provider.model.added`、`provider.model.removed` |
+| `hooks.md` | 无 `chat.reasoning_effort.changed` 说明 | 本地会话的 UI / Web 修改推理强度（或切模型自动收敛档位）且档位实际变化时派发，载荷 `sessionId`、`previousEffort`、`effort`（以及 `sessionSource`）；外部会话身份字段预留但当前调用点为本地会话 |
+| `hooks.md` | 无 `provider.model.*` 说明 | 用户保存插件提供商配置时按模型集合增删比较派发 `provider.model.added` / `provider.model.removed`，载荷 `{providerId, model, source:"user"}`，**只发给拥有该提供商的插件自身**，不推页面 |
+| `page.md` / `ui-components.md`（中/英） | 页面只读观察事件列表仍缺 `chat.reasoning_effort.changed` | 页面可收到 13 个只读观察事件：补上 `chat.reasoning_effort.changed`（`provider.model.*` 是插件专属 Hook，不推页面） |
+| `host-api.md`（中/英）、`index.md` | 写 105 个宿主方法，`host.workspaces.*` 只有 set/upsert/remove | 共 **106** 个方法：新增 `host.workspaces.setDefaultModel`（`backendId`、`workspaceId?`、`providerId`、`model`），校验后端/提供商归属本插件，返回 `{ok, backendId, workspaceId?, providerId, model}` |
+| `execution-backends.md`（中/英） | `host.workspaces.*` 仍写 3 个方法，未提默认模型 | 新增第 4 个方法 `host.workspaces.setDefaultModel`；可设工作区级或后端级默认（`workspaceId` 省略/空白为后端级），工作区级优先、再回退后端级；写入内存注册表，插件卸载或后端移除时清理；新会话、空会话回退与 Agent 解析 provider 时在会话绑定之后、全局默认模型之前采用该默认；无效 provider/model 会被跳过，插件提供商不存在时报错 |
+| `sdk.md`（中/英） | `workspaces` 封装只列 `upsert/set/remove` | SDK 新增 `workspaces.setDefaultModel(options)`，`HostMethodMap` 增加 `host.workspaces.setDefaultModel` |
 
 ## 官方资料
 

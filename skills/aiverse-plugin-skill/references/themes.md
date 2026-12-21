@@ -16,8 +16,8 @@
 }
 ```
 
-- `themes` 是引用型数组，最多 **64** 项；每项只允许 `id`（正则同其他局部 id，`^[A-Za-z][A-Za-z0-9_-]{0,63}$`、数组内唯一）与 `file`（包内安全相对路径、必须以 `.json` 结尾）；未知字段报 `UNSUPPORTED_FIELD`，重复 id 报 `DUPLICATE_ID`。
-- `themes` **不要求 `runtime`**：纯主题插件可以省略 `runtime` 和 `tools` 等所有需要进程的贡献。插件 ID 在宿主侧拼为 `<pluginId>:<localId>`。
+- `themes` 是引用型数组，**1–8 项**；每项只允许 `id`（正则同其他局部 id，`^[A-Za-z][A-Za-z0-9_-]{0,63}$`、数组内唯一）与 `file`（包内安全相对路径、必须以 `.json` 结尾）；未知字段报 `UNSUPPORTED_FIELD`，重复 id 报 `DUPLICATE_ID`。
+- 声明非空 `themes` 时清单必须是**纯主题插件**：`themes` 不需要 `runtime`，但不能同时声明 `runtime`、顶层 `configPage`、`contributes.configPage` 或任何其它 `contributes` 贡献（`skills`、`agents`、`languages`、`completions`、`languageServers`、`workspaceTools`、`uiEntries`、`tools`、`hooks`、`mcp`、`executionBackends`、`workflows`、`sessions`、`sessionSources`、`shizuku`、`overlay`、`backup`、`modelAccess`、`providers`、`styleTokens`），否则分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`；空数组也报 `FIELD_INVALID`。插件 ID 在宿主侧拼为 `<pluginId>:<localId>`。
 - 主题是 `pluginApi 1.1.0` 才有的贡献；旧宿主会当成未知字段拒绝，建议写 `"engines": { "pluginApi": "^1.1.0" }`。
 - 加载时每个主题文件 ≤ **128 KiB**，解析失败、资产缺失或校验失败都会让安装/ reload 报 `CONTENT_INVALID`。
 
@@ -77,4 +77,4 @@
 - 宿主设置的主题包外观面板支持**分槽位独立选择**：同一个插件可以只提供部分槽位；旧版插件详情里的「选择主题包」开关等价于把该主题包提供的全部槽位一起应用。
 - 选定后宿主会把主题文件与资产复制到准备目录并记录 `installRevision`；运行中生效的终端/编辑器配色与背景图（含不透明度）都来自当前槽位选择和当前插件代次。
 - SDK 侧没有控制主题包选择的宿主方法，主题由用户在设置中启用和选择。
-- 宿主加载主题规格时不做运行时进程调用，因此 `contributes.themes` 不需要 `runtime`；但它与需要进程的贡献可以放在同一个清单里，启用插件后两者同时生效。
+- 宿主加载主题规格时不做运行时进程调用，因此 `contributes.themes` 不需要 `runtime`；但主题是独占型贡献，不能与需要进程或其它贡献放在同一个清单里，纯主题插件只声明 `contributes.themes`。

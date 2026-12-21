@@ -8,7 +8,7 @@
 - 注册表始终保留内置工作流 `builtin:stateful-agent`；`AgentRunManager` 按会话的 `workflowId` 解析，会话未绑定或插件已停用时回退内置工作流。`workflowId` 为空时不会选到插件工作流。
 - 插件停用、卸载或移除工作流声明时自动注销，并撤销该插件所有附件句柄（删除缓存目录）。
 - 清单声明了非空 `workflows` 时**必须**提供 `runtime`。
-- **外部插件会话绑定**：外部会话可在 `refresh` 会话行声明 `workflowId`（必须是本插件工作流），用户也可在聊天页切换 / 清空；有效绑定时，发消息由宿主直接执行该工作流的 `startTurn` 回合并把 assistant / tool 消息持久化到宿主覆盖存储，打开会话时与插件回放合并去重（详见 [sessions.md](sessions.md)）。
+- **外部插件会话绑定**：外部会话可在 `refresh` / `upsert` 会话行声明 `workflowId`（必须是本插件工作流）与可选 `mode`（`BUILD` / `PLAN` / `AUTO`，忽略大小写），用户也可在聊天页切换 / 清空工作流；有效绑定时，发消息由宿主直接执行该工作流的 `startTurn` 回合，并把本回合的用户提问、assistant 与 tool 消息持久化到宿主覆盖存储，打开会话时与插件回放按 id 或同角色同正文合并去重（仅覆盖存储的用户提问插回对应回复前）；删除外部会话（`deleteSession` / `host.sessions.remove`）或卸载插件时一并清理（详见 [sessions.md](sessions.md)）。
 
 ## 进程侧协议
 
@@ -136,7 +136,7 @@ definePlugin({
 
 - `streaming`、`tools`、`compaction`、`titleGeneration`、`attachments` 都会写入 `WorkflowCapabilities` 供宿主判断。
 - `attachments: true` 时宿主暂存本轮用户附件并传 `attachments` 描述符：**现在同时收集 `context.inputAttachments`（普通文件）和 `context.inputImages`（图片）**，两处指向同一路径的图片会去重，避免重复暂存；普通文件 `isImage: false`，图片 `isImage: true`。
-- **`attachments` 默认 `false` 时不是静默忽略附件**：当前会话绑定到不支持附件的插件工作流时，宿主会在附件入口 / 入队前直接拒绝附件并保留输入草稿；内置工作流不受此限制。
+- **`attachments` 默认 `false` 时不是静默忽略附件**：当前会话绑定到不支持附件的插件工作流时，宿主会在附件入口 / 入队前直接拒绝附件，保留输入框草稿与待发送附件，并提示「当前工作流不支持附件，已保留输入内容」；内置工作流不受此限制。
 - 暂存限制（`PluginWorkflowAttachmentRegistry`）：单轮最多 **8** 个文件、单文件 ≤ **16 MiB**、单轮总计 ≤ **32 MiB**、同时最多 **16** 个打开轮次；文件存在 App `cacheDir/plugin-workflow-attachments/<turnId>/`，轮次结束 / 取消 / 插件停用时删除。超限错误码：`ATTACHMENT_TOO_MANY`、`ATTACHMENT_TOO_LARGE`、`ATTACHMENT_EMPTY`、`ATTACHMENT_BUSY`、`ATTACHMENT_IO_ERROR`、`ATTACHMENT_EXPIRED`。
 
 ### `host.workflows.readAttachment`（1，进程侧）

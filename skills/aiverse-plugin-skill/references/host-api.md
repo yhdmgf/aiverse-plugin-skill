@@ -1,6 +1,6 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **105 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询与工作区等最新签名。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **106 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）等最新签名。
 
 错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`。
 
@@ -114,7 +114,7 @@
 
 `host.sessions.upsert` 按 `sessionId` 增量新增或覆盖指定会话（其它已有会话保留，单项最多 1000 条，返回 `{ok, count}`）；`host.sessions.replaceAll` 才是整体替换，等价于 `host.sessionSource.setSessions`；`host.sessions.remove`、`setLoading`、`setError`、`setThinking` 与 `host.sessionSource.*` 对应方法一致。两套命名都同时支持旧版 `sessionSources` 与新版 `sessions` 来源（`sourceId` 或 `sourceKey`，取最后一段匹配）。参数与限制见 [sessions.md](sessions.md)。
 
-SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion`）与 `sessionSource`（`setMessages/pushEvent`）；`workspaces` 辅助对象对应下面的 `host.workspaces.*`；`workflows.readAttachment` 对应下面的附件读取。
+SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion`）与 `sessionSource`（`setMessages/pushEvent`）；`workspaces` 辅助对象对应下面的 `host.workspaces.*`（含 `setDefaultModel`）；`workflows.readAttachment` 对应下面的附件读取。
 
 ## 系统能力（14）
 
@@ -126,7 +126,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 | `host.webview.login` | 应用内登录页取 Cookie，见下 |
 | `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag, isForeground}` |
 | `host.app.isForeground` | 是否前台 |
-| `host.log` / `host.log.write` | 同一实现的两个名字：`level`, `message`, `tag?` |
+| `host.log` / `host.log.write` | 同一实现的两个名字：`level`, `message`, `tag?`；写入插件日志 tag `plugin:<pluginId>` |
 | `host.notify` | 系统通知，按插件独立 tag |
 | `host.tip` | 聊天内提示条；`action.handler` 以 `tool.invoke` 回调 |
 | `host.http.request` | 宿主代理 HTTP，见下 |
@@ -151,7 +151,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 
 ## 密钥存储 `host.secrets.*`（4）
 
-`get` / `set` / `delete` / `list`。按插件 ID 隔离、加密落盘；`list` 只返回键名，`get` 不存在的键返回空串。
+`get` / `set` / `delete` / `list`。按插件 ID 隔离、加密落盘；`list` 只返回键名，`get` 不存在的键返回空串。写入（`set` / `delete`）前校验已有存储文件；文件损坏或 schema 版本不支持时返回 `STORAGE_FAILED`，不会覆盖或清空原有数据。
 
 ## 浮层 `host.overlay.*`（4，需 `contributes.overlay`）
 
@@ -182,11 +182,12 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 - 参数错误抛 `PARAM_INVALID`；同一 `requestId` 仍在等待抛 `REQUEST_EXISTS`；同一会话同时等待 ≥ 3 个抛 `QUESTION_LIMIT`。
 - 会话必须属于当前工作区且存在，否则按会话校验错误返回。
 
-## 工作区与工作流附件（4）
+## 工作区与工作流附件（5）
 
 | 方法 | 说明 |
 |---|---|
 | `host.workspaces.set` / `upsert` / `remove` | 维护插件执行后端的工作区列表（需 `executionBackends`），详见 [execution-backends.md](execution-backends.md) |
+| `host.workspaces.setDefaultModel` | `{backendId, workspaceId?, providerId, model}`：为插件执行后端的工作区（省略/空白 `workspaceId` 为后端级）设置默认模型；校验后端与提供商归属本插件，见 [execution-backends.md](execution-backends.md) |
 | `host.workflows.readAttachment` | 在插件工作流回合内分块读取本轮暂存附件（需 `workflows` + `attachments: true`），详见 [workflows.md](workflows.md) |
 
-这 4 个方法已按最新源码实现；SDK 另提供 `workspaces.*` 与 `workflows.readAttachment` 封装。新版会话源与二进制 IPC 不新增 `host.*` 方法，只新增进程侧 `sessions.invoke` 调用方式与环境变量（见 [sessions.md](sessions.md)、[binary-ipc.md](binary-ipc.md)）。
+这 5 个方法已按最新源码实现；SDK 另提供 `workspaces.*`（含 `setDefaultModel`）与 `workflows.readAttachment` 封装。新版会话源与二进制 IPC 不新增 `host.*` 方法，只新增进程侧 `sessions.invoke` 调用方式与环境变量（见 [sessions.md](sessions.md)、[binary-ipc.md](binary-ipc.md)）。

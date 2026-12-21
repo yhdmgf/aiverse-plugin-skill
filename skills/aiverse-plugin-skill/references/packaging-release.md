@@ -148,20 +148,29 @@ node scripts/plugin_release.ts . --check
 
 完整流程、令牌来源与自动化脚本见 [publish.md](publish.md)。
 
-## 八、排错对照
+## 八、插件日志与调试
+
+宿主默认记录每个插件与 App 的每次交互，插件无需主动上报即可看到：
+
+- 进程启动与退出、`stderr` 输出、工具 / Hook / 槽位动作的调用与耗时、页面与浮层对宿主能力的调用及错误码、页面脚本 `console.error` / `console.warn`、主框架加载失败。
+- 所有插件相关日志 tag 都是 `plugin:<pluginId>`。**按插件查看**：设置 → 插件 → 打开插件详情 → 右上角日志按钮，直接进入日志页并只显示该插件记录，顶部胶囊可清除筛选；也可在设置 → 日志搜索插件 ID，或点击任意行 tag 只看该 tag。
+- 自己写日志：运行时 SDK `log(message)`、页面 `aicode.log.write`、handler 返回 `logs`（≤ 50 行、单行 ≤ 500 字符）都写入同一个 `plugin:<pluginId>` tag。
+- 页面按钮点了没反应：先看该插件日志中有无 `console error`（脚本报错）、`页面 xxx 失败: METHOD_UNKNOWN` / `PARAM_INVALID`（宿主能力调用被拒绝）或 `页面主框架加载失败`，再核对清单是否缺少对应 `handler`。
+
+## 九、排错对照
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 插件页没有「开发中」标签，或 `~/.aiverse/plugin-dev` 不存在 | 「开发者侧载」未开启；宿主不会自动建目录 | 设置 → 插件 → 右上角 ⚙ → 打开「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>` |
-| `FIELD_INVALID: contributes.xxx` / `UNSUPPORTED_CONTRIBUTION` | 贡献键拼错或旧宿主不认识；`themes`、`sessions`、`executionBackends`、`workflows` 都是 1.1.0 才有的贡献 | 对照 manifest 的 23 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0` |
-| `FIELD_INVALID: hooks[i].event` | 事件名拼错；`app.foreground.changed` / `chat.*` 等 9 个新事件已实现，但仍需在支持新事件的宿主上使用 | 对照 hooks 的 27 个事件表 |
+| `FIELD_INVALID: contributes.xxx` / `UNSUPPORTED_CONTRIBUTION` | 贡献键拼错或旧宿主不认识；`themes`、`sessions`、`executionBackends`、`workflows` 都是 1.1.0 才有的贡献 | 对照 manifest 的 23 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0`；主题包只能有 `themes`（1–8 项） |
+| `FIELD_INVALID: hooks[i].event` | 事件名拼错或不在当前清单事件全集内 | 对照 hooks 的 34 个事件表 |
 | `hook.mode` 不匹配 | transform 事件写成 observe / review（含 `chat.message.display` 必须是 transform） | 按事件表改 `mode` |
 | `chat.message.display` 不生效 | 未在插件详情打开「聊天展示授权」，或插件升级/重装后授权代次不匹配 | 到插件详情重新打开开关；确认返回的是 `{replacements:[...]}` 且 token 使用本插件命名空间的 `{{AICODE_REDACT:<pluginId>:<id>}}` |
-| 主题包安装提示 `CONTENT_INVALID` | 主题 JSON 字段/颜色/亮度不合法，或引用的图标/背景资产缺失、超限 | 对照 [themes.md](themes.md) 检查 `schemaVersion`、`#RRGGBB`、亮度、尺寸与资产路径 |
+| 主题包安装提示 `CONTENT_INVALID` | 主题 JSON 字段/颜色/亮度不合法，或引用的图标/背景资产缺失、超限，或清单混入其它贡献 | 对照 [themes.md](themes.md) 检查 `schemaVersion`、`#RRGGBB`、亮度、尺寸与资产路径；去掉 `runtime` / `configPage` / 其它贡献 |
 | 安装被拒：`FILE_MISSING` | 清单引用的页面 / schema / 入口不在包里 | 补进 zip，注意大小写 |
 | 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
 | 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
-| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 105 个方法 |
+| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 106 个方法 |
 | `METHOD_UNKNOWN` | 用了旧 SDK 或不支持的方法名；当前 SDK 已放行 6 种方法 | 升级 SDK / 手写分发；确认调用的是 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke` |
 | 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |
 | 插件被熔断 | 连续 3 次 hook 失败 | 修 handler；等 60 秒自动恢复 |
@@ -169,7 +178,7 @@ node scripts/plugin_release.ts . --check
 | `plugin.installed` 收不到 | 该事件只发给插件自身 | 正常现象 |
 | 商店条目不可安装 | 清单 `publisher` ≠ 索引 `author`，或清单 `repository` ≠ 索引 `repository` | 改条目重提（`plugin_release.ts` 会按清单生成） |
 
-## 九、发布检查清单
+## 十、发布检查清单
 
 - [ ] `plugin_release --check` 通过（清单校验 + 索引预检）
 - [ ] 版本号已递增，`pluginApi` 范围仍覆盖目标宿主

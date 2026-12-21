@@ -281,10 +281,17 @@ export const HOOK_EVENTS = [
 	"workspace.changed",
 	"chat.session.created",
 	"chat.session.selected",
+	"chat.session.deleted",
+	"chat.session.rewound",
 	"chat.model.changed",
 	"chat.mode.changed",
+	"chat.reasoning_effort.changed",
 	"chat.messages.changed",
+	"chat.message.edited",
+	"chat.messages.deleted",
 	"chat.approval.changed",
+	"provider.model.added",
+	"provider.model.removed",
 	"chat.message.display",
 	"agent.run.started",
 	"agent.run.finished",
@@ -308,6 +315,28 @@ export const HOOK_EVENTS = [
 const TRANSFORM_EVENTS = new Set(["agent.tool.before", "agent.tool.after", "agent.http.before", "chat.message.display"]);
 const REVIEW_EVENTS = new Set(["agent.permission.review"]);
 const BACKUP_EVENTS = new Set(["backup.export.before", "backup.import.finished"]);
+const THEME_FORBIDDEN_CONTRIBUTIONS = [
+	"skills",
+	"agents",
+	"languages",
+	"completions",
+	"languageServers",
+	"workspaceTools",
+	"uiEntries",
+	"tools",
+	"hooks",
+	"mcp",
+	"executionBackends",
+	"workflows",
+	"sessions",
+	"sessionSources",
+	"shizuku",
+	"overlay",
+	"backup",
+	"modelAccess",
+	"providers",
+	"styleTokens",
+];
 
 const PACKAGE_MANAGERS = new Set([
 	"npm",
@@ -919,6 +948,28 @@ class Validator {
 			return null;
 		}
 		const before = this.errors.length;
+		const rawThemes = value.themes;
+		if (Array.isArray(rawThemes)) {
+			if (rawThemes.length === 0 || rawThemes.length > 8) {
+				this.err("FIELD_INVALID", "contributes.themes", "主题包数组必须为 1–8 项");
+			}
+			if (rawThemes.length > 0) {
+				if (raw.runtime !== undefined) {
+					this.err("FIELD_INVALID", "runtime", "主题包不能同时声明 runtime");
+				}
+				if (raw.configPage !== undefined) {
+					this.err("FIELD_INVALID", "configPage", "主题包不能同时声明 configPage");
+				}
+				if (Object.prototype.hasOwnProperty.call(value, "configPage")) {
+					this.err("UNSUPPORTED_CONTRIBUTION", "contributes.configPage", "主题包只能包含 contributes.themes");
+				}
+				for (const key of THEME_FORBIDDEN_CONTRIBUTIONS) {
+					if (Object.prototype.hasOwnProperty.call(value, key)) {
+						this.err("UNSUPPORTED_CONTRIBUTION", `contributes.${key}`, "主题包只能包含 contributes.themes");
+					}
+				}
+			}
+		}
 		for (const key of Object.keys(value)) {
 			if (!CONTRIBUTION_KEYS.has(key)) {
 				this.err(

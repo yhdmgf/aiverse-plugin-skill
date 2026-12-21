@@ -58,7 +58,7 @@
 - 兼容两种入参：带 `params.handler` 时以 `params.args` 调用对应 handler；没有 `params.handler` 时 SDK 也允许 `handlers[method]` 直接作为处理器（此时参数为整个 `params`）。找不到时回 `METHOD_UNKNOWN`。
 - `workflow.invoke` 的 handler 可以返回 `AsyncIterable`（异步生成器），SDK 会逐个 `emitWorkflowEvent(turnId, item)` 转发事件，迭代返回值作为最终 result（二进制 IPC 路径另见 [binary-ipc.md](binary-ipc.md)）。
 - `result` 为 `undefined` 时宿主收到 `null`；抛错转成 `error`（`error.code || "PLUGIN_ERROR"`）。
-- `stderr` 会转入应用日志；handler 还可以返回 `logs` 数组（≤ 50 行、单行 ≤ 500 字符）。
+- `stderr` 会转入应用日志（tag `plugin:<pluginId>`）；handler 还可以返回 `logs` 数组（≤ 50 行、单行 ≤ 500 字符），同样写入该插件日志。
 
 ## 最小运行时（无 SDK）
 
@@ -123,8 +123,8 @@ export const tools: Record<string, PluginHandler> = {
 | `hostCall<T>(method, params?)` | 调用宿主方法，错误时 Promise reject（IPC 就绪后自动走 IPC） |
 | `emit(name, payload?, rawPayload?)` | 向同插件页面推事件；第三参数可带 `Uint8Array` 走二进制事件 |
 | `emitWorkflowEvent(turnId, event)` | 以 `workflow.event` 通知发送一个工作流事件 |
-| `log(message)` | 写 stderr，转入应用日志 |
-| `workspaces.upsert/set/remove(backendId, …)` | `host.workspaces.*` 的类型化封装 |
+| `log(message)` | 写 stderr，转入应用日志（tag `plugin:<pluginId>`） |
+| `workspaces.upsert/set/remove(backendId, …)` / `workspaces.setDefaultModel(options)` | `host.workspaces.*` 的类型化封装 |
 | `sessions.upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion` | `host.sessions.*` 类型化封装（`upsert` 按 `sessionId` 增量新增/覆盖，`replaceAll` 整体替换） |
 | `workflows.readAttachment(attachmentId, turnId, options?)` | 工作流附件分块读取封装 |
 | `sessionSource.setMessages(options)` / `pushEvent(options)` | 旧版会话源推送封装 |

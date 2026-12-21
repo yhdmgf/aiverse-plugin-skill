@@ -82,10 +82,9 @@
 | `providerId` / `model` / `executionMode` | 透传 |
 | `isPinned` / `pinned` | 置顶标记 |
 | `workflowId` | 可选；声明该外部会话绑定的插件工作流 id（同插件 `<pluginId>:<localId>`，trim 后 ≤ 200 字符，空白忽略），两套会话协议都会解析。宿主校验工作流存在且归属同一插件后才生效；用户在聊天页切到该插件的其他工作流或清空后，以宿主内存覆盖为准，直到插件重新推送会话列表 |
+| `mode` | 可选；`BUILD` / `PLAN` / `AUTO`（trim、大小写不敏感；非法值忽略），两套会话协议都会解析。打开会话时作为初始模式，未声明或非法按 `BUILD`；宿主在聊天页切换后更新活跃会话摘要并用于 `chat.mode.changed` 的 `previousMode` |
 
-> 外部会话的 `mode`（`BUILD` / `PLAN` / `AUTO`）不是插件 refresh 字段：宿主 UI 切换时记录到会话摘要，缺省或非法值按 `BUILD` 展示，并用于 `chat.mode.changed` 的 `previousMode`。
->
-> **绑定插件工作流后的发送行为**：`workflowId` 有效时，用户发消息优先由宿主执行该工作流的 `startTurn` 回合（优先于 `executionMode: "remote"` 与插件会话 `sendMessage`），流式事件投影到插件会话覆盖层。工作流 `capabilities.attachments: false`（默认）时，附件会在输入 / 入队前被拒绝并保留草稿；`true` 才走插件工作流附件暂存与 `readAttachment` 链路。宿主把本回合产出的 assistant / tool 消息持久化到 App 私有 `filesDir/plugin-workflow-messages/<sha256(sourceKey + NUL + sessionId)>.json`（不写 Room），下次打开会话时与插件回放的消息合并，并按 id 或（assistant/tool 同角色且去空白后正文相同）去重；用户消息仍由插件自己的历史提供。
+> **绑定插件工作流后的发送行为**：`workflowId` 有效时，用户发消息优先由宿主执行该工作流的 `startTurn` 回合（优先于 `executionMode: "remote"` 与插件会话 `sendMessage`），流式事件投影到插件会话覆盖层。工作流 `capabilities.attachments: false`（默认）时，附件会在输入 / 入队前被拒绝并保留草稿并提示当前工作流不支持附件；`true` 才走插件工作流附件暂存与 `readAttachment` 链路。宿主把本回合产出的用户提问、assistant 与 tool 消息持久化到 App 私有 `filesDir/plugin-workflow-messages/<sha256(sourceKey + NUL + sessionId)>.json`（不写 Room），下次打开会话时与插件回放的消息合并，并按 id 或（同角色且去首尾空白后正文相同）去重；只存在于覆盖存储的用户提问会按时间戳插回对应助手回复之前。删除外部会话（`deleteSession` / `host.sessions.remove`）或卸载插件时，该会话 / 插件的覆盖消息一并清理。
 
 `readMessages` 响应统一用 `parsePage` 解析：
 
@@ -102,7 +101,7 @@
 |---|---|---|
 | `host.sessions.upsert` | `{sourceId, sessions \| items}` | 按 `sessionId` 增量新增 / 覆盖指定会话，其它已有会话保留；单项最多 1000 条；返回 `{ok, count}` |
 | `host.sessions.replaceAll` / `host.sessionSource.setSessions` | `{sourceId, sessions \| items}` | 整体替换该来源的会话列表，单项最多 1000 条；返回 `{ok, count}` |
-| `host.sessions.remove` | `{sourceId, sessionIds}` | 移除指定 sessionId；返回 `{ok, count}` |
+| `host.sessions.remove` | `{sourceId, sessionIds}` | 移除指定 sessionId 并清理这些会话的覆盖工作流消息；返回 `{ok, count}` |
 | `host.sessions.setLoading` / `host.sessionSource.setLoading` | `{sourceId, loading}` | 来源加载态 |
 | `host.sessions.setError` / `host.sessionSource.setError` | `{sourceId, error}` | 来源错误文案（≤ 1000 字符） |
 | `host.sessions.setThinking` / `host.sessionSource.setThinking` | `{sourceId, sessionId, visible, text?}` | 「正在思考」文案（≤ 200，缺省「…」） |

@@ -92,7 +92,7 @@ main {
 - `aicode.permissions.request` / `cancel`
 - `aicode.askUser.pick(options)`
 - `aicode.overlay.*`（浮层页面另有 `self()`、`moveBy(dx, dy)`、`resize(w, h, options)`、`setDragRegion(rect)`、`setVisibilityPolicy(policy)`、`onMessage(handler)`）
-- `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义）、`aicode.ui.openUrl(url)`
+- `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义，写入 tag `plugin:<pluginId>` 的插件日志）、`aicode.ui.openUrl(url)`
 - `aicode.call(method, params)`：通用入口，例如 `call('webview.login', options)` 等没有专用封装的分支都走它；`aicode.js` 里 `call` 已直接挂在 `window.aicode.call`
 
 页面**没有**端口映射（`host.ports.*` 仅进程侧，`aicode.call` 也不能调）。
@@ -103,9 +103,9 @@ main {
 
 - 运行状态：`chat.run.started` / `chat.run.finished`；
 - 页面生命周期：`ui.lifecycle`；
-- 只读观察事件：`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.model.changed`、`chat.mode.changed`、`chat.messages.changed`、`chat.approval.changed`。
+- 只读观察事件（13 个）：`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.session.deleted`、`chat.session.rewound`、`chat.model.changed`、`chat.mode.changed`、`chat.reasoning_effort.changed`、`chat.messages.changed`、`chat.message.edited`、`chat.messages.deleted`、`chat.approval.changed`。
 
-观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。外部插件会话的 `chat.session.selected` / `chat.model.changed` / `chat.mode.changed` 只要工作区匹配同样投递；`chat.session.created` 的 `source` 可能为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 可能为 `user` / `agent` / `goal`。
+观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。外部插件会话的 `chat.session.selected` / `chat.session.deleted` / `chat.session.rewound` / `chat.model.changed` / `chat.mode.changed` / `chat.reasoning_effort.changed` / `chat.message.edited` / `chat.messages.deleted` 只要工作区匹配同样投递；`chat.session.created` 的 `source` 可能为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 可能为 `user` / `agent` / `goal`，`chat.*` payload 带 `sessionSource`，外部事件另带 `pluginId` / `sourceKey`。`provider.model.added` / `provider.model.removed` 是插件进程专属 Hook，不会推送给页面。
 
 ## 13 个槽位
 

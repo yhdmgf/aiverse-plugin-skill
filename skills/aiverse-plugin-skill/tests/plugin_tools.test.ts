@@ -504,6 +504,29 @@ test("themes：不需要 runtime，纯主题插件可安装且校验 JSON 规格
 	assert.ok(badResult.errors.some((issue) => issue.code === "CONTENT_INVALID" && /opacity/.test(issue.message)));
 });
 
+test("themes：1–8 项且必须是纯主题清单", () => {
+	const pure = baseManifest();
+	delete pure.runtime;
+	pure.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
+	assert.equal(lintManifest(pure).errors.length, 0);
+
+	const tooMany = baseManifest();
+	delete tooMany.runtime;
+	tooMany.contributes = {
+		themes: Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, file: `themes/t${i}.json` })),
+	};
+	assert.ok(lintManifest(tooMany).errors.some((e) => e.code === "FIELD_INVALID" && e.path === "contributes.themes"));
+
+	const withRuntime = baseManifest();
+	withRuntime.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
+	assert.ok(lintManifest(withRuntime).errors.some((e) => e.code === "FIELD_INVALID" && e.path === "runtime"));
+
+	const mixed = baseManifest();
+	delete mixed.runtime;
+	mixed.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }], styleTokens: { primary: "#112233" } };
+	assert.ok(lintManifest(mixed).errors.some((e) => e.code === "UNSUPPORTED_CONTRIBUTION" && e.path === "contributes.styleTokens"));
+});
+
 test("hooks：新事件被接受，chat.message.display 必须是 transform", () => {
 	const manifest = baseManifest();
 	manifest.contributes.hooks = [
@@ -511,6 +534,13 @@ test("hooks：新事件被接受，chat.message.display 必须是 transform", ()
 		{ id: "ws", event: "workspace.changed", handler: "hooks.ws" },
 		{ id: "display", event: "chat.message.display", handler: "hooks.display", mode: "transform" },
 		{ id: "approval", event: "chat.approval.changed", handler: "hooks.approval" },
+		{ id: "deleted", event: "chat.session.deleted", handler: "hooks.deleted" },
+		{ id: "rewound", event: "chat.session.rewound", handler: "hooks.rewound" },
+		{ id: "effort", event: "chat.reasoning_effort.changed", handler: "hooks.effort" },
+		{ id: "edited", event: "chat.message.edited", handler: "hooks.edited" },
+		{ id: "deletedMsg", event: "chat.messages.deleted", handler: "hooks.deletedMsg" },
+		{ id: "added", event: "provider.model.added", handler: "hooks.added" },
+		{ id: "removed", event: "provider.model.removed", handler: "hooks.removed" },
 	];
 	const result = lintManifest(manifest);
 	assert.equal(result.errors.length, 0, JSON.stringify(result.errors));

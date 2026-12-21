@@ -1,6 +1,6 @@
 # AiVerse Plugin Skill
 
-面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、23 类贡献、13 个 UI 槽位、27 个 Hook、105 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端与插件 Agent 工作流），配套零依赖的发布流水线工具（内置清单与索引校验）。
+面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、23 类贡献、13 个 UI 槽位、34 个 Hook、106 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端与插件 Agent 工作流），配套零依赖的发布流水线工具（内置清单与索引校验）。
 
 ## 功能特性
 
@@ -9,9 +9,9 @@
 - **运行时协议说明**：stdio 单行 JSON-RPC 2.0 + 二进制 IPC（握手、帧格式、流式/上传、NDJSON 回退）、6 种 invoke 下发方法（含 `sessions.invoke`）、依赖缓存、并发 8、超时与熔断规则。
 - **执行后端与工作流**：`executionBackends`（二进制文件流、execStream/execHealth、终端、工作区）与 `workflows`（SDK 异步生成器、二进制流、recentMessages、全部附件读取、压缩与标题）的清单字段与进程协议。
 - **外部会话源与主题包**：旧版 `sessionSources` 与新版 `sessions`（`sessions.invoke`）双协议、主题包 JSON 规格（`contributes.themes`）与槽位选择。
-- **宿主 API 对照**：105 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层）。
+- **宿主 API 对照**：106 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层）。
 - **页面桥与槽位**：`/__aicode/*` 资产、CSP、13 个挂载点、抽屉高度、主题变量、`aicode.*` 调用表。
-- **Hook 开发**：27 个事件、三种模式、载荷字段、transform 改写语义、`chat.message.display` 展示替换与授权、备份与还原流程。
+- **Hook 开发**：34 个事件、三种模式、载荷字段、transform 改写语义、`chat.message.display` 展示替换与授权、备份与还原流程。
 - **交付产物**：清单 SHA-256、构建与商店发布检查清单。
 - **发布流水线**：取令牌（`~/.aiverse/git-credentials`）→ 选/建源码仓库 → 推源码并补齐工作流与打包脚本 → tag 触发 Actions 发 Release 资产 → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 跟踪 CI 并区分「本插件报错」与「无关报错」。
 

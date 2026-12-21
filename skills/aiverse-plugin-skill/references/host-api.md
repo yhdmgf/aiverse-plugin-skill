@@ -79,7 +79,7 @@
 |---|---|
 | `listProviders` | 可用供应商，不含 Key / 地址 / 自定义头 |
 | `listModels` | 指定供应商的模型，不联网 |
-| `create` | 创建句柄，`params` 支持 `temperature`、`maxOutputTokens`、`reasoningEffort` |
+| `create` | 创建句柄；`name` ≤ 64、`systemPrompt` ≤ 64 KiB；`params` 支持 `temperature`（0–2）、`maxOutputTokens`（1–65536，发送前再钳到模型上限）、`reasoningEffort`（≤ 32 字符） |
 | `start` | 发起流式调用，请求体 ≤ 3 Mi 字符 |
 | `read` | `{streamId, cursor?, maxEvents?, waitMs?}`：`cursor` 默认 0，`maxEvents` 默认 100（1–500），`waitMs` 默认 10000（0–20000 毫秒）；事件类型 `text` / `reasoning` / `toolCall` / `retry` / `keySwitch`（`usage` 仅随终态 `final.usage` 返回） |
 | `cancel` / `close` | 取消流 / 释放句柄 |
@@ -91,7 +91,7 @@
 只作用于本插件注册的提供商；`providerId` 可传局部 ID 或 `plugin:<插件ID>:<局部ID>`。
 
 - `register(providerId, name, format, baseUrl, options?)`：`format` 为 `openai` / `anthropic` / `gemini`；`options` 仅 `openai`（`useResponseApi`、`useResponseWebSocket`）与 `gemini`（`useResponseApi`）有意义。
-- `unregister`、`setBaseUrl`、`setApiKey`（空串清除，只加密落盘、不回显）。
+- `unregister`、`setBaseUrl`、`setApiKey`（空串清除，只加密落盘、不回显；返回 `{providerId, hasKey}`，值按 UTF-8 ≤ 16 KiB）。`register` 的 `name` 1–80 字符；每插件最多 64 个提供商、每个最多 500 个模型（超出 `MODEL_LIMIT`），模型名/显示名 ≤ 200；`contextTokens` 1–10,000,000，token/预算上限字段 ≤ 100,000,000，价格 0–1,000,000。
 - `listModels`、`addModel`、`deleteModel`、`setModelContext`。
 
 宿主会给插件的 provider 请求自动带 `X-AiCode-Session-Id`，网关可用它路由到当前会话。
@@ -160,11 +160,11 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 
 | 方法 | 说明 |
 |---|---|
-| `host.permissions.request` | `title` ≤ 200、`operation` ≤ 8000 字符、`timeoutMs` 1 秒–10 分钟；返回 `allow` / `deny` / `cancel` |
-| `host.permissions.cancel` | 取消本插件发起的请求 |
+| `host.permissions.request` | `sessionId` ≤ 1024（当前工作区或本插件外部会话）、`requestId` ≤ 256（等待中同插件唯一，重复 `REQUEST_EXISTS`）、`title` ≤ 200、`description` ≤ 4000、`operation` ≤ 8000 字符且 `kind` ≤ 100、`timeoutMs` 1 秒–10 分钟；返回 `allow` / `deny` / `cancel` |
+| `host.permissions.cancel` | `requestId` ≤ 256；返回 `{cancelled}` |
 | `host.sessions.requestQuestion` | 向用户发起原生结构化问答卡（与模型侧同一套问答面板），见下 |
 | `host.sessions.cancelQuestion` | 撤回尚未回答的提问；返回 `{requestId, sessionId, status:"not_found", cancelled:false}` 或 `{..., status:"cancelled", cancelled:true}` |
-| `host.askUser.pick` | 宿主渲染单选；返回 `{selected}` 或 `{canceled:true}` |
+| `host.askUser.pick` | 宿主渲染单选；`title` ≤ 200，1–20 个选项（`id` 非空唯一 ≤ 100、`label` 非空 ≤ 200、`description` ≤ 500），`version` 默认 1；返回 `{selected}` / `{canceled:true}`，`version > 1` 返回 `{status:"UNSUPPORTED"}` |
 
 卡片只对本次有效，不产生永久授权，也不能覆盖宿主工具的 DENY / PLAN。
 

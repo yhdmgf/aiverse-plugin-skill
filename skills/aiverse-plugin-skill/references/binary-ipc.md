@@ -15,9 +15,9 @@
 
 - 16 字节头，网络字节序：magic `0x4143`（"AC"）、version `1`、type（1 字节）、streamId（uint32）、metaLen（uint32）、payloadLen（uint32）。
 - 帧类型：`REQ(1)`、`RESP(2)`、`ERR(3)`、`STREAM_DATA(4)`、`STREAM_END(5)`、`EVENT(6)`、`PING(7)`、`PONG(8)`、`WINDOW_UPDATE(9)`。
-- meta 是 UTF-8 JSON，≤ 1 MiB；单帧 payload ≤ 16 MiB；默认分块 64 KiB。宿主侧同时最多 8 路调用、缓冲预算 48 MiB、流窗口 256 KiB，靠 `WINDOW_UPDATE` 补充信用。
+- meta 是 UTF-8 JSON，≤ 1 MiB；单帧 payload ≤ 16 MiB；单条流累计 ≤ 64 MiB；默认分块 64 KiB。宿主侧同时最多 8 路调用、缓冲预算 48 MiB、流窗口 256 KiB，靠 `WINDOW_UPDATE` 补充信用。
 - 请求 meta：`{method, params?: {handler, args}, streamed?, timeoutMs?}`；事件帧 meta：`{name, payload}`。
-- 错误帧 meta 形如 `{code, message}`；调用超时抛 `PLUGIN_TIMEOUT`，超并发/缓冲抛 `BINARY_LIMIT`（SDK 侧为 `IPC_LIMIT`）。
+- 错误帧 meta 形如 `{code, message}`；调用超时抛 `PLUGIN_TIMEOUT`，并发或缓冲预算超限抛 `IPC_LIMIT`，payload / 流累计超过上限抛 `PAYLOAD_TOO_LARGE`。
 
 ## SDK 侧 handler 约定
 

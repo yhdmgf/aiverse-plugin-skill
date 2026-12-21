@@ -15,10 +15,10 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `app.started` | App 主进程启动完成 | observe |
 | `app.foreground.changed` | App 前后台切换 | observe |
 | `workspace.changed` | 当前工作区切换 | observe |
-| `chat.session.created` | 新建会话后（当前 `source` 固定 `user`，插件创建暂不派发） | observe |
-| `chat.session.selected` | 切换到另一个会话 | observe |
-| `chat.model.changed` | 会话模型变更 | observe |
-| `chat.mode.changed` | 会话模式（BUILD/PLAN/AUTO）变更 | observe |
+| `chat.session.created` | 新建会话后（`source`: `user` / `plugin` / `subagent`） | observe |
+| `chat.session.selected` | 切换到另一个会话（含外部插件会话） | observe |
+| `chat.model.changed` | 会话模型变更（含外部插件会话） | observe |
+| `chat.mode.changed` | 会话模式（BUILD/PLAN/AUTO）变更（`source`: `user` / `agent` / `goal`，含外部插件会话） | observe |
 | `chat.messages.changed` | 会话消息列表变化（80ms 合并） | observe |
 | `chat.approval.changed` | 工具审批状态变化 | observe |
 | `chat.message.display` | 本机原生聊天助手展示文本渲染前（只影响展示） | transform |
@@ -72,10 +72,10 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 | `app.started` | `launchId`、`startedAt`、`appVersion`、`process`（无 agent 公共字段） |
 | `app.foreground.changed` | `isForeground`（无 agent 公共字段） |
 | `workspace.changed` | `previousWorkspaceKey`、`workspaceKey`、`backendId`（后两者无工作区时为 `null`；无 agent 公共字段） |
-| `chat.session.created` | `sessionId`、`source`（当前固定 `user`；无 agent 公共字段） |
+| `chat.session.created` | `sessionId`、`source`（`user` = 界面/Web 新建，`plugin` = 插件调用 `host.chat.createSession`，`subagent` = 子代理会话；无 agent 公共字段） |
 | `chat.session.selected` | `sessionId`（无 agent 公共字段） |
 | `chat.model.changed` | `sessionId`、`providerId`、`model`、`previousProviderId`、`previousModel`（字段值可为 `null`；无 agent 公共字段） |
-| `chat.mode.changed` | `sessionId`、`mode`、`previousMode`、`source`（当前固定 `user`；无 agent 公共字段） |
+| `chat.mode.changed` | `sessionId`、`mode`、`previousMode`、`source`（`user` = 工具栏切换，`agent` = Agent 在计划模式切换，`goal` = `/goal` 强制回 BUILD；无 agent 公共字段） |
 | `chat.messages.changed` | `sessionId`（无 agent 公共字段） |
 | `chat.approval.changed` | `sessionId`、`requestId`、`kind`（当前仅 `tool`）、`status`（`pending` / `resolved`；无 agent 公共字段） |
 | `chat.message.display` | `sessionId`、`messageId`、`text`（无 agent 公共字段） |
@@ -85,9 +85,10 @@ Hook 让插件在宿主的关键节点执行代码。清单里每条 hook 声明
 
 - `workspace.changed` 的两个 key 是 `backendId:id:path` 的不透明 SHA-256 摘要，不是路径，不应解析或当路径使用。
 - `chat.*` 观察事件只针对当前工作区的会话派发：会话不属于当前工作区、或后台运行绑定其他工作区时直接丢弃，不会串到前台项目；`chat.messages.changed` 在 80ms 内合并同一会话的连续变更。
+- 外部插件会话不在本地会话表中，但 `chat.session.selected` / `chat.model.changed` / `chat.mode.changed` 可凭事件携带的 `workspacePath` 解析工作区，只要与当前工作区一致就照常派发；其余 `chat.*` 仍要求会话属于本地会话表。
 - 插件页面也可通过 `aicode.events.on` 收到同名观察事件（与 observe Hook 共用 payload），但只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制）；页面隐藏或工作区不匹配时事件被丢弃、不排队。
 - `plugin.installed` / `plugin.enabled` 异步派发；`plugin.disabled` / `plugin.uninstalled` 在状态变更前同步等待（≤ 10 秒，超时或失败后继续）；这四个事件只发给插件自身。`backup.import.finished` 仅在还原成功且该插件区段非空时派发。
-- 以上以宿主 `PluginObservationEvents.kt` / `PluginHookDispatcher.kt` 实际派发为准；SDK `types/host.d.ts` 的 `PluginObservationPayloads` 字段形状已对齐，但宿主当前只派发枚举子集（如 `chat.session.created` / `chat.mode.changed` 的 `source` 固定 `user`，`chat.approval.changed` 的 `kind` 仅 `tool`、`status` 仅 `pending` / `resolved`）。
+- 以上以宿主 `PluginObservationEvents.kt` / `PluginHookDispatcher.kt` 实际派发为准；SDK `types/host.d.ts` 的 `PluginObservationPayloads` 字段形状已对齐，宿主实际派发枚举子集（`chat.session.created` 的 `source` 见上表，`chat.mode.changed` 的 `source` 为 `user` / `agent` / `goal`，`chat.approval.changed` 的 `kind` 仅 `tool`、`status` 仅 `pending` / `resolved`）。
 
 ## transform：可写事件
 

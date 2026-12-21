@@ -278,7 +278,7 @@
 
 - 最多 32 项，同一数组内 `id` 唯一。
 - `title` 必填，≤ 80；`description` 可选，≤ 600。
-- `capabilities` 可省略，只识别布尔字段：`streaming`（true）、`tools`（true）、`compaction`（false）、`titleGeneration`（false）、`attachments`（false）。
+- `capabilities` 可省略，只识别布尔字段：`streaming`（true）、`tools`（true）、`compaction`（false）、`titleGeneration`（false）、`attachments`（false）；`attachments: false` 时宿主在附件入口 / 入队前拒绝附件，绑定该工作流的会话不能发送附件。
 - `handlers` 必填对象；`startTurn` 与 `cancelTurn` 必填，`compact`、`generateTitle` 可选（能力开启时按需提供），名字规则同上。
 - 运行时协议见 [workflows.md](workflows.md)。
 

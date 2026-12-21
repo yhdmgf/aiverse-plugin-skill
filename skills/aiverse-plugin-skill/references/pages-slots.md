@@ -105,7 +105,7 @@ main {
 - 页面生命周期：`ui.lifecycle`；
 - 只读观察事件：`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.model.changed`、`chat.mode.changed`、`chat.messages.changed`、`chat.approval.changed`。
 
-观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。
+观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。外部插件会话的 `chat.session.selected` / `chat.model.changed` / `chat.mode.changed` 只要工作区匹配同样投递；`chat.session.created` 的 `source` 可能为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 可能为 `user` / `agent` / `goal`。
 
 ## 13 个槽位
 

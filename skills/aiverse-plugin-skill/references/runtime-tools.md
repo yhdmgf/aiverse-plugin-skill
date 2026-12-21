@@ -54,7 +54,7 @@
 {"jsonrpc":"2.0","method":"plugin.event","params":{"name":"workflow.event","payload":{"turnId":"t1","type":"assistant.delta","text":"你好"}}}
 ```
 
-- 宿主下发 `tool.invoke`、`hook.invoke`、`ui.invoke`、`backend.invoke`（执行后端）、`workflow.invoke`（Agent 工作流）、`sessions.invoke`（新版外部会话源）；旧版 `sessionSources`、页面动作、提示条按钮仍走 `tool.invoke` / `ui.invoke`。SDK 当前 `SUPPORTED_METHODS` 已包含这 6 种，按 `params.handler` 路由到 handler 表。
+- 宿主下发 `tool.invoke`（AI 插件工具 / 委托执行）、`hook.invoke`、`ui.invoke`（槽位动作、页面 `aicode.invoke`、旧版 `sessionSources` handler、浮层 `overlay.message`、tip 按钮回调）、`backend.invoke`（执行后端）、`workflow.invoke`（Agent 工作流）、`sessions.invoke`（新版外部会话源）。SDK 当前 `SUPPORTED_METHODS` 已包含这 6 种，按 `params.handler` 路由到 handler 表。
 - 兼容两种入参：带 `params.handler` 时以 `params.args` 调用对应 handler；没有 `params.handler` 时 SDK 也允许 `handlers[method]` 直接作为处理器（此时参数为整个 `params`）。找不到时回 `METHOD_UNKNOWN`。
 - `workflow.invoke` 的 handler 可以返回 `AsyncIterable`（异步生成器），SDK 会逐个 `emitWorkflowEvent(turnId, item)` 转发事件，迭代返回值作为最终 result（二进制 IPC 路径另见 [binary-ipc.md](binary-ipc.md)）。
 - `result` 为 `undefined` 时宿主收到 `null`；抛错转成 `error`（`error.code || "PLUGIN_ERROR"`）。
@@ -159,7 +159,7 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 
 ## 外部会话源 handler
 
-- 旧版 `sessionSources[].handlers` 走 `tool.invoke`：`listSessions`、`readSession`、`sendMessage`、`interruptSession`、`createSession`、`refresh`。
+- 旧版 `sessionSources[].handlers` 走 `ui.invoke`：`listSessions`、`readSession`、`sendMessage`、`interruptSession`、`createSession`、`refresh`。
 - 新版 `sessions[].handlers` 走 `sessions.invoke`：`readMessages`（必填）、`refresh`、`watchMessages`、`readAttachment`、`createSession`、`deleteSession`、`renameSession`、`pinSession`。
 - 两套协议都通过 `host.sessions.*`（旧名 `host.sessionSource.*`）推送列表、消息与运行态。详细入参、返回结构与当前接通状态见 [sessions.md](sessions.md)。
 

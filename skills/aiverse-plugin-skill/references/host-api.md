@@ -127,7 +127,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 | `host.app.isForeground` | 是否前台 |
 | `host.log` / `host.log.write` | 同一实现的两个名字：`level` 仅 `debug` / `info` / `warn` / `error`，`message` ≤ 2000 字符，`tag?` ≤ 64 字符，缺省 `plugin:<pluginId>`，返回 `{ok}` |
 | `host.notify` | 系统通知，按插件独立 tag；`title` ≤ 100、非空，`body` ≤ 1000，`key?` ≤ 64 且不能含控制字符 |
-| `host.tip` | 聊天内提示条：`title?` ≤ 80、`text` ≤ 500、`action.label` ≤ 24；同插件仅留最新一条，队列最多 3 条；`action.handler` 以 `tool.invoke` 回调 |
+| `host.tip` | 聊天内提示条：`title?` ≤ 80、`text` ≤ 500、`action.label` ≤ 24；同插件仅留最新一条，队列最多 3 条；`action.handler` 以 `ui.invoke` 回调（`{tipId, action:"primary"}`） |
 | `host.http.request` | 宿主代理 HTTP，见下 |
 
 ### `host.http.request`

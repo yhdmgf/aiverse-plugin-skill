@@ -68,7 +68,7 @@
 | `waitForRun` | `sessionId`, `timeoutMs?` | 等本轮结束，返回 `{sessionId, timedOut, run}`，`timedOut` 表示超时；`timeoutMs` 默认 120000，范围 1000–600000 |
 | `listApprovals` | `sessionId` | 返回 `{sessionId, tool, question, plan}`，无待处理项为 `null` |
 | `resolveToolApproval` | `sessionId`, `requestId`, `choice` | `once` / `allow` / `always` / `reject` / `deny` |
-| `resolveQuestion` | `sessionId`, `requestId`, `answers` | 回答问答卡 |
+| `resolveQuestion` | `sessionId`, `requestId`, `answers: [{question, selected: [...], customText?}]` | 回答问答卡；`customText` 去空白非空时 ≤ 2000 字符；无待答问题抛 `APPROVAL_NOT_FOUND` |
 | `resolvePlanApproval` | `sessionId`, `requestId`, `choice` | 计划确认 |
 
 ## 模型句柄 `host.model.*`（7，需 `contributes.modelAccess`）
@@ -126,8 +126,8 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 | `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag, isForeground}` |
 | `host.app.isForeground` | 是否前台 |
 | `host.log` / `host.log.write` | 同一实现的两个名字：`level` 仅 `debug` / `info` / `warn` / `error`，`message` ≤ 2000 字符，`tag?` ≤ 64 字符，缺省 `plugin:<pluginId>`，返回 `{ok}` |
-| `host.notify` | 系统通知，按插件独立 tag；`title` ≤ 100、非空，`body` ≤ 1000，`key?` ≤ 64 且不能含控制字符 |
-| `host.tip` | 聊天内提示条：`title?` ≤ 80、`text` ≤ 500、`action.label` ≤ 24；同插件仅留最新一条，队列最多 3 条；`action.handler` 以 `ui.invoke` 回调（`{tipId, action:"primary"}`） |
+| `host.notify` | 系统通知，按插件独立 tag（`plugin:<pluginId>[:key]`）；`title` ≤ 100、非空，`body` ≤ 1000，`key?` ≤ 64 且不能含控制字符；缺权限或通知关闭抛 `NOTIFICATION_PERMISSION_DENIED` / `NOTIFICATION_DISABLED`，成功返回 `{ok}` |
+| `host.tip` | 聊天内提示条：`title?` ≤ 80、`text` ≤ 500、`action.label` ≤ 24；同插件仅留最新一条，队列最多 3 条；`action.handler`（`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`）以 `ui.invoke` 回调（`{tipId, action:"primary"}`，10 秒超时），失败仅记录日志 |
 | `host.http.request` | 宿主代理 HTTP，见下 |
 
 ### `host.http.request`

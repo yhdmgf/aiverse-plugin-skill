@@ -209,9 +209,9 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - **工作区工具抽屉接入**：右侧「项目工具」抽屉与「全部工具」库打通，把插件 `workspaceTools` 添加到当前项目后点击即可加载 `pageFile`；项目配置存 `<工作区>/.aiverse/tools.json`，插件停用 / 卸载 / 更新后不再提供的工具会自动从项目配置清理。
 - **兼容接口补齐**：`host.ports.*` 采用官方 `{port, localPort?, host?} → {id, localPort, remoteHost, remotePort, url, direct}` 形状并兼容旧字段；`host.sessions.upsert` 改为按 `sessionId` 增量新增/覆盖（`replaceAll` 才整体替换）；`host.terminal.poll` 在命令结束后返回 `state: "finished"` 与真实 `exitCode`（被停止为 `cancelled`）。
 - **外部会话工作流回合**：`refresh` / `upsert` 会话行新增 `workflowId`（同插件工作流）与可选 `mode`（插件声明的初始模式，忽略大小写）；绑定时发消息优先由宿主执行 `startTurn`，流式事件投影到覆盖层；用户提问、assistant、tool 消息都持久化到 App 私有 `plugin-workflow-messages` 覆盖存储，并与插件回放按 id 或同角色同正文去重合并；删除外部会话或卸载插件会清理覆盖消息；不支持附件的插件工作流会在附件入口/入队前拒绝附件并保留草稿。详见 [sessions.md](references/sessions.md) 与 [workflows.md](references/workflows.md)。
-- **观察事件补全**：观察事件补齐至 29 个（总数 34）：新增 `chat.session.deleted`、`chat.session.rewound`、`chat.message.edited`、`chat.messages.deleted`、`chat.reasoning_effort.changed`；`chat.session.created` 的 `source` 为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 为 `user` / `agent` / `goal`；payload 带 `sessionSource`（`local` / `external`），外部会话事件另带 `pluginId`、`sourceKey`；外部会话支持 8 类会话/消息事件，页面可收到 13 个只读观察事件（`provider.model.*` 只走 Hook，不推页面）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **观察事件补全**：观察事件补齐至 29 个（总数 34）：新增 `chat.session.deleted`、`chat.session.rewound`、`chat.message.edited`、`chat.messages.deleted`、`chat.reasoning_effort.changed`；`chat.session.created` 的 `source` 为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 为 `user` / `agent` / `goal`；payload 带 `sessionSource`（`local` / `external`），外部会话事件另带 `pluginId`、`sourceKey`；`chat.reasoning_effort.changed` 同时覆盖本地会话与外部会话（外部会话在聊天页切换档位时更新摘要并派发）；外部会话支持 8 类会话/消息事件，页面可收到 13 个只读观察事件（`provider.model.*` 只走 Hook，不推页面）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
 - **提供商模型事件**：用户保存插件提供商配置时按模型增删比较派发 `provider.model.added` / `provider.model.removed`，载荷 `{providerId, model, source:"user"}`，只派发给拥有该提供商的插件自身。详见 [hooks.md](references/hooks.md)。
-- **工作区默认模型**：新增宿主方法 `host.workspaces.setDefaultModel` 与 SDK `workspaces.setDefaultModel`（需 `executionBackends`，providerId 必须属于本插件）；支持工作区级与后端级默认，新建会话/空会话回退与 Agent 解析 provider 时优先于全局默认；插件卸载或移除后端时清理。详见 [execution-backends.md](references/execution-backends.md) 与 [host-api.md](references/host-api.md)。
+- **工作区默认模型**：新增宿主方法 `host.workspaces.setDefaultModel` 与 SDK `workspaces.setDefaultModel(backendId, providerId, model, workspaceId?)`（需 `executionBackends`，providerId 必须属于本插件）；支持工作区级与后端级默认，新建会话/空会话回退与 Agent 解析 provider 时优先于全局默认；插件卸载或移除后端时清理。详见 [execution-backends.md](references/execution-backends.md) 与 [host-api.md](references/host-api.md)。
 - **插件日志**：宿主默认记录每个插件与 App 的交互（进程启停、stderr、工具/Hook/槽位调用与耗时、页面与浮层宿主调用及错误码、页面 `console.error/.warn`、主框架加载失败），统一 tag 为 `plugin:<id>`；插件详情右上角日志按钮只看该插件；SDK `log()`、页面 `aicode.log.write`、handler `logs` 与宿主记录共用该 tag。详见 [packaging-release.md](references/packaging-release.md)。
 - **主题包独占与密钥保护**：声明非空 `contributes.themes` 时清单必须是纯主题插件（1–8 项，禁止 `runtime` / `configPage` / 其它贡献）；`host.secrets.set/delete` 遇到损坏或不支持 schema 的存储文件返回 `STORAGE_FAILED`，不覆盖原数据。详见 [themes.md](references/themes.md) 与 [host-api.md](references/host-api.md)。
 
@@ -233,12 +233,12 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | 文档 | docs-site 现状 | 源码 `7569392` 实际行为 |
 |---|---|---|
 | `hooks.md`（中/英） | 仍写 31 个事件 / observe 26 个，缺少新事件行与说明 | 事件总数为 **34 个**（observe **29** 个）：新增 `chat.reasoning_effort.changed`、`provider.model.added`、`provider.model.removed` |
-| `hooks.md` | 无 `chat.reasoning_effort.changed` 说明 | 本地会话的 UI / Web 修改推理强度（或切模型自动收敛档位）且档位实际变化时派发，载荷 `sessionId`、`previousEffort`、`effort`（以及 `sessionSource`）；外部会话身份字段预留但当前调用点为本地会话 |
+| `hooks.md` | 无 `chat.reasoning_effort.changed` 说明 | 本地会话的 UI / Web 修改推理强度（或切模型自动收敛档位）以及外部会话在聊天页切换档位且实际变化时派发，载荷 `sessionId`、`previousEffort`、`effort`、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
 | `hooks.md` | 无 `provider.model.*` 说明 | 用户保存插件提供商配置时按模型集合增删比较派发 `provider.model.added` / `provider.model.removed`，载荷 `{providerId, model, source:"user"}`，**只发给拥有该提供商的插件自身**，不推页面 |
 | `page.md` / `ui-components.md`（中/英） | 页面只读观察事件列表仍缺 `chat.reasoning_effort.changed` | 页面可收到 13 个只读观察事件：补上 `chat.reasoning_effort.changed`（`provider.model.*` 是插件专属 Hook，不推页面） |
 | `host-api.md`（中/英）、`index.md` | 写 105 个宿主方法，`host.workspaces.*` 只有 set/upsert/remove | 共 **106** 个方法：新增 `host.workspaces.setDefaultModel`（`backendId`、`workspaceId?`、`providerId`、`model`），校验后端/提供商归属本插件，返回 `{ok, backendId, workspaceId?, providerId, model}` |
 | `execution-backends.md`（中/英） | `host.workspaces.*` 仍写 3 个方法，未提默认模型 | 新增第 4 个方法 `host.workspaces.setDefaultModel`；可设工作区级或后端级默认（`workspaceId` 省略/空白为后端级），工作区级优先、再回退后端级；写入内存注册表，插件卸载或后端移除时清理；新会话、空会话回退与 Agent 解析 provider 时在会话绑定之后、全局默认模型之前采用该默认；无效 provider/model 会被跳过，插件提供商不存在时报错 |
-| `sdk.md`（中/英） | `workspaces` 封装只列 `upsert/set/remove` | SDK 新增 `workspaces.setDefaultModel(options)`，`HostMethodMap` 增加 `host.workspaces.setDefaultModel` |
+| `sdk.md`（中/英） | `workspaces` 封装只列 `upsert/set/remove` | SDK 新增 `workspaces.setDefaultModel(backendId, providerId, model, workspaceId?)` 与 `providers.register/setApiKey/listModels/addModel(params)`，`HostMethodMap` 增加 `host.workspaces.setDefaultModel` |
 
 ## 官方资料
 

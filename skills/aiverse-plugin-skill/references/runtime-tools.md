@@ -124,7 +124,9 @@ export const tools: Record<string, PluginHandler> = {
 | `emit(name, payload?, rawPayload?)` | 向同插件页面推事件；第三参数可带 `Uint8Array` 走二进制事件 |
 | `emitWorkflowEvent(turnId, event)` | 以 `workflow.event` 通知发送一个工作流事件 |
 | `log(message)` | 写 stderr，转入应用日志（tag `plugin:<pluginId>`） |
-| `workspaces.upsert/set/remove(backendId, …)` / `workspaces.setDefaultModel(options)` | `host.workspaces.*` 的类型化封装 |
+| `workspaces.upsert/set/remove(backendId, …)` | `host.workspaces.*` 的类型化封装 |
+| `workspaces.setDefaultModel(backendId, providerId, model, workspaceId?)` | `host.workspaces.setDefaultModel` 的位置参数封装；省略 `workspaceId` 时写入后端级默认 |
+| `providers.register/setApiKey/listModels/addModel(params)` | 本插件运行时注册的供应商维护封装 |
 | `sessions.upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion` | `host.sessions.*` 类型化封装（`upsert` 按 `sessionId` 增量新增/覆盖，`replaceAll` 整体替换） |
 | `workflows.readAttachment(attachmentId, turnId, options?)` | 工作流附件分块读取封装 |
 | `sessionSource.setMessages(options)` / `pushEvent(options)` | 旧版会话源推送封装 |

@@ -76,18 +76,18 @@ main {
 页面命名空间与 `host.*` 同名能力一一对应（入参与限制相同，但 `host.chat.setModel` 没有页面封装，页面 `aicode.chat` 共 17 个方法）：
 
 - `aicode.app.info()` / `isForeground()`
-- `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey`，read 额外支持 `offset` / `limit`）
+- `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey`，read 额外支持 `offset` / `limit`，返回 `{content, size, returned, nextOffset}`；不传 `limit` 且整文件超 512 KiB 报 `TOO_LARGE`）
 - `aicode.bash(command, options)`
 - `aicode.terminal.*`
 - `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
-- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`setDraft` 支持 `at: 'cursor'`，`renameSession` / `pinSession` 返回 `{ok, session}`，`resolveToolApproval` 接受 `allow` / `deny` 别名）
+- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 仅 `build` / `plan`（`auto` 报 `MODE_UNSUPPORTED`）；`setDraft` 支持 `at: 'cursor'`；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`；`sendMessage` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
 - `aicode.sessionSource.setMessages` / `pushEvent`
 - `aicode.tools.*`、`aicode.mcp.status()`
 - `aicode.http.request(options)`
 - `aicode.clipboard.read()` / `write(text)`
-- `aicode.share.text` / `image` / `file`
+- `aicode.share.text` / `image` / `file`（`image` / `file` 接受当前可访问路径，≤ 20 MiB，SSH 远程路径会先复制到本地；超限 `TOO_LARGE`）
 - `aicode.secrets.*`
 - `aicode.permissions.request` / `cancel`
 - `aicode.askUser.pick(options)`

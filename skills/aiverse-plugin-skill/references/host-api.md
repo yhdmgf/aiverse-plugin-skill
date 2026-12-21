@@ -56,18 +56,17 @@
 | 方法 | 关键参数 | 说明 |
 |---|---|---|
 | `listSessions` | `includeSubagents?`, `limit?` | 会话列表 |
-| `createSession` | `title?`, `mode?` | 新建会话 |
+| `createSession` | `title?`, `mode?` | 新建会话；`mode` 仅 `build` / `plan`，`auto` 返回 `MODE_UNSUPPORTED` |
 | `listMessages` | `sessionId`, `limit`, `before` / `after` 二选一 | 历史消息，`hasMore` 指示分页 |
 | `sendMessage` | `sessionId`, `text` | 真正发送一轮对话，消耗 token |
-| `setDraft` | `sessionId?`, `text`, `append?`, `at?` | `at: "cursor"` 写入当前光标 / 选区 |
-| `stop` | `sessionId` | 中止当前轮次 |
-| `openSession` | `sessionId` | 跳转会话 |
+| `setDraft` | `sessionId?`, `text`, `append?`, `at?` | `at: "cursor"` 写入当前光标 / 选区；返回 `{sessionId?, accepted}` |
+| `stop` / `openSession` | `sessionId` | 中止当前轮次 / 切换会话；返回 `{sessionId, accepted}` |
 | `getSession` | `sessionId` | 会话详情 |
 | `setModel` | `sessionId`, `providerId`, `model` | 切换会话模型 |
 | `renameSession` / `pinSession` / `deleteSession` | `sessionId`（改名带 `title`，置顶带 `pinned`） | 改名 / 置顶返回 `{ok, session}`；删除返回 `{sessionId, accepted}` |
 | `getRunState` | `sessionId` | 当前运行态 |
-| `waitForRun` | `sessionId`, `timeoutMs` | 等本轮结束，`timedOut` 表示超时 |
-| `listApprovals` | `sessionId` | `{tool, question, plan}` 或 `null` |
+| `waitForRun` | `sessionId`, `timeoutMs` | 等本轮结束，返回 `{sessionId, timedOut, run}`，`timedOut` 表示超时 |
+| `listApprovals` | `sessionId` | 返回 `{sessionId, tool, question, plan}`，无待处理项为 `null` |
 | `resolveToolApproval` | `sessionId`, `requestId`, `choice` | `once` / `allow` / `always` / `reject` / `deny` |
 | `resolveQuestion` | `sessionId`, `requestId`, `answers` | 回答问答卡 |
 | `resolvePlanApproval` | `sessionId`, `requestId`, `choice` | 计划确认 |
@@ -82,7 +81,7 @@
 | `listModels` | 指定供应商的模型，不联网 |
 | `create` | 创建句柄，`params` 支持 `temperature`、`maxOutputTokens`、`reasoningEffort` |
 | `start` | 发起流式调用，请求体 ≤ 3 Mi 字符 |
-| `read` | 取事件：单次 ≤ 500 个、最长等 20 秒；事件类型 `text` / `reasoning` / `retry` / `keySwitch` / `usage` |
+| `read` | 取事件：单次 ≤ 500 个、最长等 20 秒；事件类型 `text` / `reasoning` / `toolCall` / `retry` / `keySwitch`（`usage` 仅随终态 `final.usage` 返回） |
 | `cancel` / `close` | 取消流 / 释放句柄 |
 
 每个插件最多同时 16 个句柄、8 条流。未声明 `modelAccess` 调用返回 `MODEL_ACCESS_NOT_DECLARED`。
@@ -101,7 +100,7 @@
 
 | 方法 | 说明 |
 |---|---|
-| `host.tools.list` | 宿主工具与 MCP 状态（只读） |
+| `host.tools.list` | 返回当前对 AI 暴露的工具 `{tools}`（最多 200 项，`includeSchema` 时附 `inputSchema`；只读） |
 | `host.tools.execute` | 执行内置 / MCP 工具；`plugin__` 工具与依赖会话的工具被拒绝；受权限策略约束 |
 | `host.tools.pending` | 本插件发起的待审批请求 |
 | `host.tools.resolve` | 回传使用者选择 |
@@ -145,7 +144,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 - 可选 `cookieName`（只回传指定 Cookie）、`timeoutMs`（默认 5 分钟，10 秒–10 分钟）、`localStorageKeys`（≤ 10 个）、`userAgent`（仅默认值，使用者选择优先）。
 - 返回 `{url, finalUrl, cookies}`；声明了 `localStorageKeys` 时附 `localStorage`。
 - 关闭 / 取消报 `CANCELLED`，超时报 `TIMEOUT`，同一插件并发请求报 `REQUEST_EXISTS`。
-- `cookies` 是 `[{name, value}]`；`localStorage` 是 `{key: value}`（只含声明的键）。
+- `cookies` 是 `{name: value}` 对象；`localStorage` 是 `{key: value}`（只含声明的键）。
 - 不传 `url` 时也接受别名 `loginUrl`；`targetDomain` 可由 `cookieUrls` 第一个 host 推出。
 - **后续请求不会自动带 Cookie**：登录成功后把 `cookies` 存进 `host.secrets`，每次手动拼 `Cookie` 头。
 

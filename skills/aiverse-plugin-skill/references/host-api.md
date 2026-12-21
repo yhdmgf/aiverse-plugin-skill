@@ -154,7 +154,7 @@ SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setErr
 
 ## 浮层 `host.overlay.*`（4，需 `contributes.overlay` 与系统悬浮窗权限）
 
-`create(surface)`、`update(overlayId, …)`、`close(overlayId | surface)`、`postMessage(overlayId | surface, payload)`。浮层页面的消息以 `overlay.message` 回到进程。App 有系统「显示在其他应用上层」权限时首次 `create` 自动记录插件级授权，无需提前在详情页开启；缺系统权限返回 `OVERLAY_SYSTEM_PERMISSION_MISSING`，未声明返回 `OVERLAY_NOT_DECLARED`，每插件最多 3 个 / 全局 8 个窗口，超限返回 `OVERLAY_LIMIT`。
+`create(surface)`、`update(overlayId, …)`、`close(overlayId | surface)`、`postMessage(overlayId | surface, payload)`。`create` 的 `visibilityPolicy` 缺省 `always`；同一插件同一 `surface` 重复 `create` 复用已有窗口（仅同步 `visibilityPolicy`），不新增。浮层页面的消息以 `overlay.message` 回到进程，handler 的 `args` 为 `{overlayId, payload}`，单次超时 30 秒，失败只写日志。App 有系统「显示在其他应用上层」权限时首次 `create` 自动记录插件级授权，无需提前在详情页开启；缺系统权限返回 `OVERLAY_SYSTEM_PERMISSION_MISSING`，未声明返回 `OVERLAY_NOT_DECLARED`，每插件最多 3 个 / 全局 8 个窗口，超限返回 `OVERLAY_LIMIT`。
 
 ## 授权卡片与提问（4 + 1）
 

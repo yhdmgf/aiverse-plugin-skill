@@ -63,7 +63,7 @@ main {
 | `aicode.ui.close()` | 关闭当前页面 |
 | `aicode.ui.onBack(handler)` | 返回键处理；后注册先执行，返回 `true` 表示已消费 |
 | `aicode.ui.setOverlay(visible, rect)` | 页面内全屏弹层 |
-| `aicode.invoke(handler, args)` | 调用同一插件进程的 handler（`ui.invoke`），不支持跨插件 |
+| `aicode.invoke(handler, args)` | 调用同一插件进程的 handler（`ui.invoke`），不支持跨插件；`handler` 须匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`，`args` JSON 文本 ≤ 256 KiB，单次超时 60 秒 |
 | `aicode.sheet.setHeight(ratio)` | 仅 `presentation: "sheet"`：上报内容高度（相对屏幕 0..1），宿主收敛抽屉 |
 | `aicode.fs.watch(path, options?, handler)` | 订阅工作区文件变更；`handler(change)` 收到 `fs.changed` 事件 payload；返回 `Promise<unsubscribe>`（页面关闭也会自动取消）。`options` 可带 `recursive`、`contextKey`；内部会调用 `fs.unwatch({subscriptionId})` |
 | `aicode.applyTheme(variables)` | 把主题变量写到根元素 |
@@ -80,7 +80,7 @@ main {
 - `aicode.bash(command, options)`
 - `aicode.terminal.*`
 - `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
-- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 仅 `build` / `plan`（`auto` 报 `MODE_UNSUPPORTED`）；`setDraft` 支持 `at: 'cursor'`；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`；`sendMessage` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名）
+- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 仅 `build` / `plan`（`auto` 报 `MODE_UNSUPPORTED`）；`setDraft` 支持 `at: 'cursor'`；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`；`sendMessage` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名；`resolvePlanApproval` 的 `reject` 是 `refine` 别名）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
 - `aicode.sessionSource.setMessages` / `pushEvent`
@@ -88,11 +88,11 @@ main {
 - `aicode.http.request(options)`
 - `aicode.clipboard.read()` / `write(text)`
 - `aicode.share.text` / `image` / `file`（`image` / `file` 接受当前可访问路径，≤ 20 MiB，SSH 远程路径会先复制到本地；超限 `TOO_LARGE`）
-- `aicode.secrets.*`
+- `aicode.secrets.get` / `set` / `delete` / `list`（`key` 匹配 `^[A-Za-z0-9._-]{1,64}$`，值按 UTF-8 ≤ 64 KiB；`get` 返回 `{value}`，不存在为空串）
 - `aicode.permissions.request` / `cancel`
-- `aicode.askUser.pick(options)`
+- `aicode.askUser.pick(options)`：`{sessionId, title?, options, version?}`，`title` ≤ 200，`options` 1–20 项（`id` 非空唯一 ≤ 100、`label` 非空 ≤ 200、`description` ≤ 500）；选中 `{selected}`，取消 `{canceled:true}`，`version > 1` 返回 `{status:"UNSUPPORTED"}`
 - `aicode.overlay.*`（浮层页面另有 `self()`、`moveBy(dx, dy)`、`resize(w, h, options)`、`setDragRegion(rect)`、`setVisibilityPolicy(policy)`、`onMessage(handler)`）
-- `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义，写入 tag `plugin:<pluginId>` 的插件日志）、`aicode.ui.openUrl(url)`
+- `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义：`level` 仅 debug/info/warn/error、message ≤ 2000、`tag` ≤ 64 且缺省 `plugin:<pluginId>`）、`aicode.ui.openUrl(url)`
 - `aicode.call(method, params)`：通用入口，例如 `call('webview.login', options)` 等没有专用封装的分支都走它；`aicode.js` 里 `call` 已直接挂在 `window.aicode.call`
 
 页面**没有**端口映射（`host.ports.*` 仅进程侧，`aicode.call` 也不能调）。
@@ -210,7 +210,7 @@ main {
 ## 浮层页面
 
 - 清单声明 `contributes.overlay.surfaces`，页面由 WebView 加载，但不在应用内布局里。
-- 浮层页用 `aicode.overlay.self()` 拿自身信息；`moveBy` / `resize` / `setDragRegion` / `setVisibilityPolicy` 控制行为；`onMessage` 收进程 `postMessage` 的消息，页面消息以 `overlay.message` 回到进程。
+- 浮层页用 `aicode.overlay.self()` 拿自身信息；`moveBy` / `resize` / `setDragRegion` / `setVisibilityPolicy` 控制行为；`onMessage` 收进程 `postMessage` 的消息，页面消息以 `overlay.message` 回到进程（`args` 为 `{overlayId, payload}`，超时 30 秒，失败只写日志）。
 - `setVisibilityPolicy("always" | "foreground" | "background")` 决定 App 切后台时是否继续显示。
 - App 须有系统「显示在其他应用上层」权限；首次 `create` 自动记录插件授权，无需提前在详情页开启。缺系统权限返回 `OVERLAY_SYSTEM_PERMISSION_MISSING`；每插件最多 3 个、全局最多 8 个窗口，超出返回 `OVERLAY_LIMIT`。
 

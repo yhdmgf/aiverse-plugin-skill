@@ -346,7 +346,7 @@
 }
 ```
 
-- `languages` ≤ 16：`scopeName` 需以 `source.` 或 `text.` 开头；`grammar` ≤ 2 MiB；扩展名或文件名至少一项。
+- `languages` ≤ 16：`scopeName` 按 Schema 需以 `source.` 或 `text.` 开头（宿主解析器实际接受 1–128 字符标识符）；`grammar` ≤ 2 MiB；扩展名或文件名至少一项；扩展名每项 `^[a-z0-9]{1,16}$`、文件名每项 `^[A-Za-z0-9_.+-]{1,64}$`，各最多 16 项。
 - `completions` ≤ 16：词表 `.json` ≤ 256 KiB，需有非空 `words` 数组（≤ 2000 项，每项 ≤ 64 字符、不含空白）。
 - `languageServers` ≤ 16：`languageId` 如 `go`；`command[0]` 必须是容器 PATH 里的简单命令名，参数不能含 `/`、`\`、`..`；`install[0]` 必须是受支持的包管理器（npm / pnpm / yarn / bun / pip / pipx / uv / go / cargo …）；`initializationOptions`、`settings` 序列化后 ≤ 32 KiB。
 

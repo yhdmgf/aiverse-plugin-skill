@@ -172,7 +172,6 @@ const UI_ENTRY_KEYS = new Set([
 	"when",
 ]);
 const UI_ENTRY_WHEN_KEYS = new Set(["extensions", "filenames"]);
-const DASHBOARD_KEYS = new Set(["id", "handler", "refreshOn"]);
 const DASHBOARD_REFRESH_REASONS = new Set(["session", "llm", "done", "manual", "button"]);
 const WORKSPACE_TOOL_KEYS = new Set(["id", "title", "description", "icon", "category", "pageFile"]);
 const SESSION_SOURCE_KEYS = new Set(["id", "title", "handlers"]);
@@ -1468,9 +1467,7 @@ class Validator {
 				ok = false;
 				return;
 			}
-			this.rejectUnknownKeys(item, DASHBOARD_KEYS, itemPath);
 			const id = typeof item.id === "string" && LOCAL_ID.test(item.id) ? item.id : null;
-			const title = item.title === undefined ? null : this.readLocalized(item.title, `${itemPath}.title`, MAX_NAME);
 			const handler =
 				typeof item.handler === "string" && HANDLER_NAME.test(item.handler.trim())
 					? item.handler.trim()

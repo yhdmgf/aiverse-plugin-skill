@@ -192,7 +192,7 @@
 ```
 
 - 最多 2 项，需要 `runtime`；宿主同时最多展示 4 个面板（供应商面板之后），内容由 handler 返回 Adaptive Card。
-- 只允许 `id`、`handler`、`refreshOn`；`id` 为局部 ID、同数组唯一；`handler` 匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`。**没有 `title` 字段**，写了会被当作未知字段拒绝；面板没有固定标题，收起态与展开态都由卡片本身体现。
+- 解析器只读取 `id`、`handler`、`refreshOn`；旧版 `title` 以及其他未识别字段会被忽略，不报 `UNSUPPORTED_FIELD`，新清单只写这三个字段。`id` 为局部 ID、同数组唯一；`handler` 匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`；面板没有固定标题，收起态与展开态都由卡片本身体现。
 - `refreshOn` 可选：`session` / `llm` / `done` / `manual` / `button`（忽略大小写），不可重复；缺省或空数组为 `session`、`done`、`manual`、`button`。
 - 面板默认不占位：handler 首次返回卡片后才显示；渲染（`kind:"render"`）或提交回调（`kind:"action"`）返回 `null` 表示本次不展示并让出位置，下次按 `refreshOn` 再询问时返回卡片会重新出现。
 - 同一 handler 处理渲染和卡片内 `submit` 回调（`kind:"action"` 时带 `action.id` 与 `formValues`），便于在进程内保持状态；详见 [runtime-tools.md](runtime-tools.md)。

@@ -565,7 +565,9 @@ test("dashboards：校验数量、字段与刷新时机，并强制 runtime", ()
 
 	const withTitle = baseManifest();
 	withTitle.contributes.dashboards = [{ id: "quota", title: "Quota", handler: "dashboard.render" }];
-	assert.ok(lintManifest(withTitle).errors.some((e) => e.code === "UNSUPPORTED_FIELD" && e.path.endsWith("dashboards[0].title")));
+	const legacy = lintManifest(withTitle);
+	assert.equal(legacy.errors.length, 0, JSON.stringify(legacy.errors));
+	assert.equal("title" in (legacy.manifest!.contributes as any).dashboards[0], false);
 
 	const noRuntime = baseManifest();
 	delete noRuntime.runtime;

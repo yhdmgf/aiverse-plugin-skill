@@ -168,7 +168,7 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 - `kind: "render"`：渲染卡片，args 为 `{kind, id, context}`（`id` 为面板局部 ID）。
 - `kind: "action"`：处理卡片内 `action: "submit"` 按钮的回调，args 额外带 `action: {id}` 与 `formValues`（同卡片内 `Input.*` 节点的值）。
 - `context` 与供应商面板脚本的环境变量同构（`model`、`workspacePath`、`workspaceName`、`sessionId`、token 统计与调用聚合、上下文用量、模型能力/价格、`agentState`、`sessionMode`、`reasoningEffort`、`refreshReason` 等）。
-- 返回 Adaptive Card 对象或其 JSON 文本；返回 `null` 表示本次不展示。面板默认不占位：首次渲染出卡片后才显示，之后 `render` 或 `action` 返回 `null` 会隐藏并让出位置，下一次按 `refreshOn` 再询问时返回卡片又会重新出现。卡片为空或只有空 `body` 仍按错误处理（不要把解析失败当成隐藏）。
+- 返回 Adaptive Card 对象或其 JSON 文本；返回 `null` 表示本次不展示。面板默认不占位：首次渲染出卡片后才显示，之后 `render` 或 `action` 返回 `null` 会隐藏并让出位置，下一次按 `refreshOn` 再询问时返回卡片又会重新出现。刷新期间若已有上一次成功渲染的卡片，会继续显示上一张并在顶行右侧转圈，不把展开正文替换成加载行或收起。卡片为空或只有空 `body` 仍按错误处理（不要把解析失败当成隐藏）。
 - 限制：渲染超时 15 秒、回调超时 30 秒；卡片文本 >1 MiB 报 `DASHBOARD_CARD_TOO_LARGE`，表单值 >256 KiB 报 `DASHBOARD_FORM_TOO_LARGE`，空卡片报 `DASHBOARD_CARD_EMPTY`，面板/插件不可用报 `DASHBOARD_UNAVAILABLE`。
 
 `chat.input.toolbar` 入口的 handler 仍经 `ui.invoke` 调用：
@@ -176,6 +176,7 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 - 初始参数与普通动作入口一致（`entryId`、`slot` 及命中 `picker` 时的 `selected` 等），并在聊天页额外带当前会话的 `context`；返回 Adaptive Card 对象或把卡片放在 `card` 字段，宿主用底部弹层渲染（弹层没有固定标题，内容从卡片第一行起）。
 - 卡片内 `action: "submit"` 按钮以同一 handler 回调，额外带 `kind: "action"`、`action: {id}` 与 `formValues`，仍调用 `ui.invoke` 且带 `context`；没有顶层的 `id` 字段（面板才有）。`openUrl` 与 `copy` 在面板和弹层中都生效。
 - 弹层打开期间，宿主会在会话就绪、每次模型请求返回、一轮任务结束时静默重拉同一 handler（不带 `action`，带最新 `context`），返回的新卡片替换内容并保留已填表单值。
+- 超时：`ui.invoke` 动作入口单次 120 秒（包括工具栏首次调用、自动刷新与提交）；`dashboard.invoke` 单独是渲染 15 秒、回调 30 秒。
 - 卡片内 `Input.choiceset`（别名 `InputSelect`、`Select`、`Dropdown`）是下拉单选，`Input.select` 不是有效节点类型。
 
 ```ts
@@ -221,16 +222,18 @@ TypeScript 插件可直接用 SDK 导出的 `Card` 构建器（`Card.build(body,
 | 方法 | 对应节点 / 作用 |
 |---|---|
 | `Card.text(text, { size, fontWeight, color, subtle, align, maxLines, lineHeight, strike, flex })` | `TextBlock` |
-| `Card.row(items, { gap, valign })` / `Card.column(items, { width, widthDp, separator, align, valign, gap })` / `Card.columns(items, { gap, align })` | `Row` / `Column` / `ColumnSet` |
-| `Card.container(items, { style, radius, border, bleed, gap })` | `Container` |
+| `Card.row(items, { gap, valign, minHeight, maxHeight })` / `Card.column(items, { width, widthDp, separator, gap, align, valign, minHeight, maxHeight })` / `Card.columns(items, { gap, align, valign, minHeight, maxHeight })` | `Row` / `Column` / `ColumnSet` |
+| `Card.container(items, { style, radius, border, bleed, gap, minHeight, maxHeight })` | `Container` |
 | `Card.icon(name, { size, color })` / `Card.svg(path, { viewBox, size, color })` | 内置 Feather 图标 / 自定义 SVG path |
-| `Card.progress(value, { color, trackColor, height, radius, animated, showPercent, text })` | `ProgressBar` |
+| `Card.progress(value, { color, trackColor, height, radius, animated, showPercent, text, textColor })` | `ProgressBar` |
 | `Card.facts([[title, value]], { size, gap })` | `FactSet` |
 | `Card.badge(text, style, { icon, size, border })` / `Card.dot(color, size)` / `Card.divider(spacing)` | `Badge` / `StatusDot` / `Divider` |
 | `Card.spacer(height)` / `Card.fill()` | `Spacer`（后者 `flex: 1` 占满剩余宽度） |
-| `Card.button(title, { action, id, url, value, icon, style })` | `ActionButton` |
+| `Card.button(title, { action, id, url, value, icon, style, color })` | `ActionButton` |
 | `Card.metric({ label, value, unit, subText, percent, color, trend })` | `Metric` |
 | `Card.input(id, { label, placeholder, defaultValue, multiline })` | `Input.text` |
+
+元素类构建方法（`text` / `row` / `column` / `columns` / `container` / `icon` / `svg` / `button` / `input`）共用 `flex`、`padding`、`margin` 与 `visible`；`padding` / `margin` 可传数字、`[纵向, 横向]` 或 `{ top, right, bottom, left }`。
 
 ## 外部会话源 handler
 
@@ -243,6 +246,7 @@ TypeScript 插件可直接用 SDK 导出的 `Card` 构建器（`Card.build(body,
 | 场景 | 限制 |
 |---|---|
 | 工具调用 | 120 秒 |
+| 动作入口 `ui.invoke`（含 `chat.input.toolbar` 首次、自动刷新与提交） | 120 秒 |
 | 观察型 hook | 30 秒 |
 | transform hook | 10 秒（整轮合计 20 秒） |
 | HTTP transform（`agent.http.before`） | 3 秒（合计 5 秒） |
@@ -251,7 +255,7 @@ TypeScript 插件可直接用 SDK 导出的 `Card` 构建器（`Card.build(body,
 | 工作流 `startTurn` | 二进制流式调用 30 分钟；NDJSON 事件回退路径 300 秒 |
 | 工作流 `cancelTurn` | 10 秒（`compact` / `generateTitle` 默认 300 秒） |
 | 新版/旧版外部会话 handler | 60 秒；`refresh` 20 秒 |
-| 自定义面板 / 工具栏卡片 `dashboard.invoke` | 渲染 15 秒；`submit` 回调 30 秒 |
+| 自定义面板 `dashboard.invoke` | 渲染 15 秒；`submit` 回调 30 秒 |
 | 聊天展示 `chat.message.display` | 单插件 2 秒，全部插件合计 3 秒 |
 | 停用 / 卸载生命周期 hook | 10 秒 |
 | 并发 hook RPC | 最多 8 个 |

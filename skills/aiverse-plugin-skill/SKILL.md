@@ -1,6 +1,6 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 2be745d 源码）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 991a2ee 源码）。"
 ---
 
 # AiVerse 插件开发指南
@@ -198,7 +198,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 ### 近期新增能力速查（30e456a～7569392）
 
 - **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
-- **自定义面板与输入工具栏**：`contributes.dashboards`（≤2 项，字段仅 `id` / `handler` / `refreshOn`，无 `title`）与 `chat.input.toolbar` 槽位；`dashboard.invoke` / `ui.invoke` 的 handler 接收 `context`，返回 Adaptive Card（`null` 表示本次不展示并让出面板位置）；渲染 15 秒、回调 30 秒，卡片 ≤1 MiB、表单 ≤256 KiB。面板默认不占位，首次返回卡片后才出现。详见 [manifest.md](references/manifest.md)、[runtime-tools.md](references/runtime-tools.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **自定义面板与输入工具栏**：`contributes.dashboards`（≤2 项，字段仅 `id` / `handler` / `refreshOn`，无 `title`）与 `chat.input.toolbar` 槽位；`dashboard.invoke` / `ui.invoke` 的 handler 接收 `context`，返回 Adaptive Card（`null` 表示本次不展示并让出面板位置）；面板 `dashboard.invoke` 渲染 15 秒、回调 30 秒，`ui.invoke` 动作入口单次 120 秒，卡片 ≤1 MiB、表单 ≤256 KiB。面板默认不占位，首次返回卡片后才出现；刷新时若已有上一张成功卡片会保留展示并在顶行右侧转圈，不收起已展开正文。详见 [manifest.md](references/manifest.md)、[runtime-tools.md](references/runtime-tools.md) 与 [pages-slots.md](references/pages-slots.md)。
 - **Adaptive Card 与 SDK `Card`**：根对象支持 `gap` / `compact`；`TextBlock.strike`、`Badge.size` / `border`、`Container.border`、`ColumnSet.verticalContentAlignment`、`FactSet.gap`、`Divider` 的 `None`、Row 的 `flex` 布局；内置 286 个 Feather 图标与自定义 SVG `path` / `viewBox`；SDK 导出 `Card` 构建器（`Card.build`、`text` / `row` / `column` / `container` / `icon` / `svg` / `badge` / `input` 等）。详见 [runtime-tools.md](references/runtime-tools.md)。
 - **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
 - **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；`refresh` / `readMessages` / `readAttachment` / `createSession` / `deleteSession` / `renameSession` / `pinSession` 均已接通，`watchMessages` 仅作为通知调用，打开发送仍不支持。详见 [sessions.md](references/sessions.md)。

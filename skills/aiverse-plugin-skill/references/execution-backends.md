@@ -24,7 +24,7 @@
 }
 ```
 
-> SDK `definePlugin()` 已放行 `backend.invoke`（`SUPPORTED_METHODS` 含 6 种方法），handler 第二个参数 `context` 可拿 `payload` / `payloadStream` / `signal`。不用 SDK 时自行处理 stdin 或 IPC 均可。
+> SDK `definePlugin()` 已放行 `backend.invoke`（`SUPPORTED_METHODS` 含 7 种方法），handler 第二个参数 `context` 可拿 `payload` / `payloadStream` / `signal`。不用 SDK 时自行处理 stdin 或 IPC 均可。
 
 返回值统一由 `unwrapMeta` 解包：
 

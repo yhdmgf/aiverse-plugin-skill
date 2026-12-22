@@ -1,6 +1,6 @@
 # 运行时、JSON-RPC 与工具
 
-插件的业务进程由 `runtime` 启动，工作目录是插件安装目录。宿主与进程之间默认用 **stdin / stdout 单行 JSON-RPC 2.0** 通信，一行一条，不能跨行；进程启动后若握手成功会切到本机 **二进制 IPC socket**（帧协议、流式与上传见 [binary-ipc.md](binary-ipc.md)），不可用时自动回退 NDJSON。TS 项目通常用 `@jieapi/plugin-sdk`（包版本仍是 `^0.2.0`，但源码已更新并放行全部 6 种方法；`pluginApi` 对应 `^1.1.0`）封装。
+插件的业务进程由 `runtime` 启动，工作目录是插件安装目录。宿主与进程之间默认用 **stdin / stdout 单行 JSON-RPC 2.0** 通信，一行一条，不能跨行；进程启动后若握手成功会切到本机 **二进制 IPC socket**（帧协议、流式与上传见 [binary-ipc.md](binary-ipc.md)），不可用时自动回退 NDJSON。TS 项目通常用 `@jieapi/plugin-sdk`（包版本仍是 `^0.2.0`，但源码已更新并放行全部 7 种方法；`pluginApi` 对应 `^1.1.0`）封装。
 
 ## 启动方式
 
@@ -54,7 +54,7 @@
 {"jsonrpc":"2.0","method":"plugin.event","params":{"name":"workflow.event","payload":{"turnId":"t1","type":"assistant.delta","text":"你好"}}}
 ```
 
-- 宿主下发 `tool.invoke`（AI 插件工具 / 委托执行）、`hook.invoke`、`ui.invoke`（槽位动作、页面 `aicode.invoke`、旧版 `sessionSources` handler、浮层 `overlay.message`、tip 按钮回调）、`backend.invoke`（执行后端）、`workflow.invoke`（Agent 工作流）、`sessions.invoke`（新版外部会话源）。SDK 当前 `SUPPORTED_METHODS` 已包含这 6 种，按 `params.handler` 路由到 handler 表。
+- 宿主下发 `tool.invoke`（AI 插件工具 / 委托执行）、`hook.invoke`、`ui.invoke`（槽位动作、页面 `aicode.invoke`、旧版 `sessionSources` handler、浮层 `overlay.message`、tip 按钮回调；动作入口也可返回 Adaptive Card）、`dashboard.invoke`（`contributes.dashboards` 面板渲染与 `submit` 回调）、`backend.invoke`（执行后端）、`workflow.invoke`（Agent 工作流）、`sessions.invoke`（新版外部会话源）。SDK 当前 `SUPPORTED_METHODS` 已包含这 7 种，按 `params.handler` 路由到 handler 表。
 - 兼容两种入参：带 `params.handler` 时以 `params.args` 调用对应 handler；没有 `params.handler` 时 SDK 也允许 `handlers[method]` 直接作为处理器（此时参数为整个 `params`）。找不到时回 `METHOD_UNKNOWN`。
 - `workflow.invoke` 的 handler 可以返回 `AsyncIterable`（异步生成器），SDK 会逐个 `emitWorkflowEvent(turnId, item)` 转发事件，迭代返回值作为最终 result（二进制 IPC 路径另见 [binary-ipc.md](binary-ipc.md)）。
 - `result` 为 `undefined` 时宿主收到 `null`；抛错转成 `error`（`error.code || "PLUGIN_ERROR"`）。
@@ -134,8 +134,9 @@ export const tools: Record<string, PluginHandler> = {
 | `githubMirror()` / `githubUrl(url, mirror?)` | 读取 `AICODE_GITHUB_MIRROR`（或显式第二参）并改写 GitHub 下载地址 |
 | `PluginIpcServer`、`binaryResult`、`isBinaryResult`、`encodeFrame`、`FrameDecoder`、`PluginRequestContext`、`CoalescedEventSender` 等 | 二进制 IPC 与帧工具（见 [binary-ipc.md](binary-ipc.md)） |
 | `PluginHandler` / `PluginArgs` / `PluginRequestContext` | handler 与入参 / 上下文类型 |
+| `DashboardArgs` / `DashboardContextArgs` / `DashboardCard` | 自定义面板与工具栏弹层 handler 入参及 Adaptive Card 类型 |
 
-handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`sessionSources[].handlers.*`、`sessions[].handlers.*`、`executionBackends[].handlers.*`、`workflows[].handlers.*` 完全一致。
+handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`dashboards[].handler`、`sessionSources[].handlers.*`、`sessions[].handlers.*`、`executionBackends[].handlers.*`、`workflows[].handlers.*` 完全一致。
 
 ## 工具
 
@@ -159,6 +160,43 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 - 首个合法委托固定归属其插件、版本与 handler，后续 hook 仍可改参数或拒绝，但不能抢占执行方。
 - 委托 handler 会收到 `operation: "start" | "next" | "cancel"`；单次操作 35 秒（cancel 2 秒），整轮最长 30 分钟。
 
+## 自定义面板 handler
+
+`contributes.dashboards` 的 handler 经 `dashboard.invoke` 调用：
+
+- `kind: "render"`：渲染卡片，args 为 `{kind, id, context}`（`id` 为面板局部 ID）。
+- `kind: "action"`：处理卡片内 `action: "submit"` 按钮的回调，args 额外带 `action: {id}` 与 `formValues`（同卡片内 `Input.*` 节点的值）。
+- `context` 与供应商面板脚本的环境变量同构（`model`、`workspacePath`、`workspaceName`、`sessionId`、token 统计与调用聚合、上下文用量、模型能力/价格、`agentState`、`sessionMode`、`reasoningEffort`、`refreshReason` 等）。
+- 返回 Adaptive Card 对象或其 JSON 文本；卡片为空或只有空 `body` 时按错误处理。
+- 限制：渲染超时 15 秒、回调超时 30 秒；卡片文本 >1 MiB 报 `DASHBOARD_CARD_TOO_LARGE`，表单值 >256 KiB 报 `DASHBOARD_FORM_TOO_LARGE`，空卡片报 `DASHBOARD_CARD_EMPTY`，面板/插件不可用报 `DASHBOARD_UNAVAILABLE`。
+
+`chat.input.toolbar` 入口的 handler 仍经 `ui.invoke` 调用：
+
+- 初始参数与普通动作入口一致（`entryId`、`slot` 及当前上下文）；返回 Adaptive Card 对象或把卡片放在 `card` 字段，宿主用底部弹层渲染。
+- 卡片内 `action: "submit"` 按钮以同一 handler 回调，额外带 `kind: "action"`、`action: {id}` 与 `formValues`；不提供 `id` / `context` 参数。卡片内 `Input.choiceset`（别名 `InputSelect`、`Select`、`Dropdown`）是下拉单选，`Input.select` 不是有效节点类型。
+
+```ts
+import { definePlugin, type DashboardArgs, type DashboardCard } from "@jieapi/plugin-sdk";
+
+let note = "";
+definePlugin({
+  handlers: {
+    "dashboard.render": (raw) => {
+      const args = raw as DashboardArgs;
+      if (args.kind === "action" && args.action.id === "save") note = String(args.formValues.note ?? "");
+      const card: DashboardCard = {
+        type: "AdaptiveCard",
+        body: [
+          { type: "InputText", id: "note", label: "备注", defaultValue: note },
+          { type: "ActionButton", title: "保存", action: "submit", id: "save" },
+        ],
+      };
+      return card;
+    },
+  },
+});
+```
+
 ## 外部会话源 handler
 
 - 旧版 `sessionSources[].handlers` 走 `ui.invoke`：`listSessions`、`readSession`、`sendMessage`、`interruptSession`、`createSession`、`refresh`。
@@ -178,6 +216,7 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 | 工作流 `startTurn` | 二进制流式调用 30 分钟；NDJSON 事件回退路径 300 秒 |
 | 工作流 `cancelTurn` | 10 秒（`compact` / `generateTitle` 默认 300 秒） |
 | 新版/旧版外部会话 handler | 60 秒；`refresh` 20 秒 |
+| 自定义面板 / 工具栏卡片 `dashboard.invoke` | 渲染 15 秒；`submit` 回调 30 秒 |
 | 聊天展示 `chat.message.display` | 单插件 2 秒，全部插件合计 3 秒 |
 | 停用 / 卸载生命周期 hook | 10 秒 |
 | 并发 hook RPC | 最多 8 个 |

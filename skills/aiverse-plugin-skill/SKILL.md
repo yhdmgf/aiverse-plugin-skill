@@ -7,7 +7,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`，源码基线 `7569392`，2026-12-21）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**；官网 docs-site 已同步到 PR #769 / #770，PR #771 的新增事件与默认模型接口差异见文末「官网 docs-site 差异」。
+适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
 
 ## 模块参考文档
 
@@ -39,6 +39,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 | 侧栏外部会话、远端历史 | `sessionSources`（旧版）或 `sessions`（新版） | 是 | 否 |
 | 注册新的执行后端（文件 / 命令 / 终端 / 工作区） | `executionBackends` | 是 | 否 |
 | 用插件进程驱动 Agent 对话回合 | `workflows` | 是 | 否 |
+| 聊天输入框上方自定义面板 / 工具栏动作弹层 | `dashboards`、`uiEntries`（`chat.input.toolbar`） | 是 | 否（宿主渲染 Adaptive Card） |
 | 工作区工具抽屉 | `workspaceTools` | 否 | 是 |
 | 设置页 / 菜单动作 / 空态卡片 | `uiEntries` | 仅 `handler` 入口 | 取决于入口 |
 | 插件详情里的配置界面 | `configPage` | 否 | 是 |
@@ -51,7 +52,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 
 > [!NOTE]
 > - `contributes` 可以整体省略，例如只写顶层 `styleTokens` 的纯外观插件。
-> - 只要声明了 `tools`、`hooks`、`sessionSources`、`sessions`、`executionBackends`、`workflows`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`；`themes`、`skills`、`agents`、`mcp`、`styleTokens` 等不需要。
+> - 只要声明了 `tools`、`hooks`、`sessionSources`、`sessions`、`executionBackends`、`workflows`、`dashboards`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`；`themes`、`skills`、`agents`、`mcp`、`styleTokens` 等不需要。
 > - 宿主对 `contributes` 的键做白名单校验；多余键按 `UNSUPPORTED_CONTRIBUTION` 拒绝安装。
 
 ---
@@ -82,7 +83,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
   --repo <owner>/<repo> --tags tool
 ```
 
-- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、23 类贡献（含 `executionBackends` / `workflows` / `sessions` / `themes`）、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
+- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、24 类贡献（含 `executionBackends` / `workflows` / `sessions` / `themes` / `dashboards`）、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
 - 索引预检（`--check` 第二步）：按商店索引 schema 校验条目——`id` / `author` 只收小写 ASCII、`publisher` = `id` 第一段、**不能以官方保留的 `aiverse` 开头**、`name`/`description` 上限、标签取值、`min_plugin_api_version` 取 `engines.pluginApi` 下界。
 - 令牌：`--token` → `GITHUB_TOKEN` → `~/.aiverse/git-credentials` 的 `github.com` 条目（App「设置 → 密钥与凭证」写入处，Base64+反转混淆）→ 都没有时提示用户粘贴；`repo` + `workflow` 权限即可。
 - 源码仓库：列账号下名字含 `plugins` 的仓库让用户选（也可 `--repo` 指定），没有就新建 `<publisher>-plugins`；仓库结构同 `yhdmgf/aiverse-plugins`（`<id>/` + `.github/workflows/release-plugin.yml` + `scripts/package_plugin.py` + `.gitignore`）。
@@ -105,7 +106,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - `name` ≤ 80、`description` ≤ 600（可含换行）、`license` ≤ 100；本地化对象 1–16 个键，`zh_CN` 会归一为 `zh-cn`。
 - `icon`：`.png` / `.webp` 包内路径（≤ 256 KiB），或内置图标名 `^[a-z][a-z0-9-]{0,31}$`；`.svg` / `.jpg` 直接拒绝。
 
-### `contributes` 的 23 个键
+### `contributes` 的 24 个键
 
 | 键 | 形态 | 上限 | 需要 runtime |
 |---|---|---|---|
@@ -119,6 +120,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `workflows` | 数组 | 32 | 是 |
 | `workspaceTools` | 数组 | 64 | 否 |
 | `uiEntries` | 数组 | 64 | 仅 `handler` 入口 |
+| `dashboards` | 数组 | 2 | 是（`dashboard.invoke`） |
 | `providers` | 数组 | 64 | 否（启用时宿主按清单写入） |
 | `languages` | 数组 | 16 | 否 |
 | `completions` | 数组 | 16 | 否 |
@@ -149,12 +151,13 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - `resident: true` 的进程不参与 10 分钟空闲回收，但停用 / 卸载 / 版本替换 / App 退出仍会关闭。
 - 运行时入口上限 **2 MiB**（`PluginContentLoader.MAX_RUNTIME_BYTES`）。
 
-### 13 个宿主槽位
+### 14 个宿主槽位
 
-`settings.general`、`settings.ai`、`settings.environment`、`settings.permissions`、`settings.data`、`settings.help`、`drawer.footer`、`chat.header.menu`、`chat.welcome`、`chat.session.menu`、`files.tree.menu`、`editor.selection.menu`、`backup.data`。
+`settings.general`、`settings.ai`、`settings.environment`、`settings.permissions`、`settings.data`、`settings.help`、`drawer.footer`、`chat.header.menu`、`chat.input.toolbar`、`chat.welcome`、`chat.session.menu`、`files.tree.menu`、`editor.selection.menu`、`backup.data`。
 
 - `page` 与 `handler` 必须且只能出现一个；`backup.data` 两者都不接受。
-- 设置页槽位只接受页面；文件树 / 编辑器选区只接受动作；`backup.data` 必须配合 `contributes.backup` 与 `backup.export.before`。
+- 设置页槽位只接受页面；文件树 / 编辑器选区 / `chat.input.toolbar` 只接受动作；`backup.data` 必须配合 `contributes.backup` 与 `backup.export.before`。
+- `chat.input.toolbar` 动作可返回 Adaptive Card（整体返回或放在 `card` 字段），宿主用底部弹层渲染，卡片内 `submit` 按钮以同一 handler 回调。
 - 同一插件在每个槽位最多 2 个入口（`backup.data` 为 1）。
 
 ### Hook 的 34 个事件
@@ -195,7 +198,8 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 ### 近期新增能力速查（30e456a～7569392）
 
 - **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
-- **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
+- **自定义面板与输入工具栏**：新增 `contributes.dashboards`（≤2 项）与 `chat.input.toolbar` 槽位；`dashboard.invoke` 渲染/回调 handler，返回 Adaptive Card；渲染 15 秒、回调 30 秒，卡片 ≤1 MiB、表单 ≤256 KiB。详见 [manifest.md](references/manifest.md)、[runtime-tools.md](references/runtime-tools.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
 - **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；`refresh` / `readMessages` / `readAttachment` / `createSession` / `deleteSession` / `renameSession` / `pinSession` 均已接通，`watchMessages` 仅作为通知调用，打开发送仍不支持。详见 [sessions.md](references/sessions.md)。
 - **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择；1–8 项且必须为纯主题包（不能带 runtime 或其它贡献）。详见 [themes.md](references/themes.md)。
 - **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入 `WorkspaceRepository`。详见 [execution-backends.md](references/execution-backends.md)。
@@ -220,25 +224,11 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 ## 交付前检查清单
 
 - [ ] 每个 `tools[].handler` 都在真机调用成功。
-- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 106 个方法内且已声明对应授权；SDK 0.2.0 源码已放行 6 种 invoke 方法。
+- [ ] 清单里调用的 `host.*` 都在 `host-api.md` 的 106 个方法内且已声明对应授权；SDK 0.2.0 源码已放行 7 种 invoke 方法。
 - [ ] 页面在 WebView 里能加载，相对资源无 404；`aicode` 桥调用有 `try/catch`。
 - [ ] 所有需要 `purpose` 的授权型贡献（Shizuku、SSH、浮层、备份、模型）都写了用途；浮层另需 App 的系统悬浮窗权限，首次创建会自动记录授权。
 - [ ] 版本号已递增，`repository` 与商店条目一致，zip 命名符合 `{id}_{version}.zip`；`plugin_release.ts --check` 通过（内含清单校验；id 小写、第一段 = `publisher`、不是 `aiverse`）。
 - [ ] 包里没有 `node_modules`、`.git`、测试数据、真实 Key。
-
-## 官网 docs-site 差异（2026-12-21，源码基线 7569392）
-
-官网 `/advanced/plugin/` 与本仓库 `docs-site` 已同步 PR #769 / #770（含外部会话、主题约束、日志与观察事件文档）；以下 `7569392`（PR #771）的新行为尚未写入 docs-site，以本技能与源码为准：
-
-| 文档 | docs-site 现状 | 源码 `7569392` 实际行为 |
-|---|---|---|
-| `hooks.md`（中/英） | 仍写 31 个事件 / observe 26 个，缺少新事件行与说明 | 事件总数为 **34 个**（observe **29** 个）：新增 `chat.reasoning_effort.changed`、`provider.model.added`、`provider.model.removed` |
-| `hooks.md` | 无 `chat.reasoning_effort.changed` 说明 | 本地会话的 UI / Web 修改推理强度（或切模型自动收敛档位）以及外部会话在聊天页切换档位且实际变化时派发，载荷 `sessionId`、`previousEffort`、`effort`、`sessionSource`；外部会话另带 `pluginId`、`sourceKey` |
-| `hooks.md` | 无 `provider.model.*` 说明 | 用户保存插件提供商配置时按模型集合增删比较派发 `provider.model.added` / `provider.model.removed`，载荷 `{providerId, model, source:"user"}`，**只发给拥有该提供商的插件自身**，不推页面 |
-| `page.md` / `ui-components.md`（中/英） | 页面只读观察事件列表仍缺 `chat.reasoning_effort.changed` | 页面可收到 13 个只读观察事件：补上 `chat.reasoning_effort.changed`（`provider.model.*` 是插件专属 Hook，不推页面） |
-| `host-api.md`（中/英）、`index.md` | 写 105 个宿主方法，`host.workspaces.*` 只有 set/upsert/remove | 共 **106** 个方法：新增 `host.workspaces.setDefaultModel`（`backendId`、`workspaceId?`、`providerId`、`model`），校验后端/提供商归属本插件，返回 `{ok, backendId, workspaceId?, providerId, model}` |
-| `execution-backends.md`（中/英） | `host.workspaces.*` 仍写 3 个方法，未提默认模型 | 新增第 4 个方法 `host.workspaces.setDefaultModel`；可设工作区级或后端级默认（`workspaceId` 省略/空白为后端级），工作区级优先、再回退后端级；写入内存注册表，插件卸载或后端移除时清理；新会话、空会话回退与 Agent 解析 provider 时在会话绑定之后、全局默认模型之前采用该默认；无效 provider/model 会被跳过，插件提供商不存在时报错 |
-| `sdk.md`（中/英） | `workspaces` 封装只列 `upsert/set/remove` | SDK 新增 `workspaces.setDefaultModel(backendId, providerId, model, workspaceId?)` 与 `providers.register/setApiKey/listModels/addModel(params)`，`HostMethodMap` 增加 `host.workspaces.setDefaultModel` |
 
 ## 官方资料
 

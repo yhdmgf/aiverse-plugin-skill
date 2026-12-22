@@ -162,7 +162,7 @@ node scripts/plugin_release.ts . --check
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 插件页没有「开发中」标签，或 `~/.aiverse/plugin-dev` 不存在 | 「开发者侧载」未开启；宿主不会自动建目录 | 设置 → 插件 → 右上角 ⚙ → 打开「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>` |
-| `FIELD_INVALID: contributes.xxx` / `UNSUPPORTED_CONTRIBUTION` | 贡献键拼错或旧宿主不认识；`themes`、`sessions`、`executionBackends`、`workflows` 都是 1.1.0 才有的贡献 | 对照 manifest 的 23 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0`；主题包只能有 `themes`（1–8 项） |
+| `FIELD_INVALID: contributes.xxx` / `UNSUPPORTED_CONTRIBUTION` | 贡献键拼错或旧宿主不认识；`themes`、`sessions`、`executionBackends`、`workflows` 都是 1.1.0 才有的贡献 | 对照 manifest 的 24 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0`；主题包只能有 `themes`（1–8 项） |
 | `FIELD_INVALID: hooks[i].event` | 事件名拼错或不在当前清单事件全集内 | 对照 hooks 的 34 个事件表 |
 | `hook.mode` 不匹配 | transform 事件写成 observe / review（含 `chat.message.display` 必须是 transform） | 按事件表改 `mode` |
 | `chat.message.display` 不生效 | 未在插件详情打开「聊天展示授权」，或插件升级/重装后授权代次不匹配 | 到插件详情重新打开开关；确认返回的是 `{replacements:[...]}` 且 token 使用本插件命名空间的 `{{AICODE_REDACT:<pluginId>:<id>}}` |
@@ -171,7 +171,7 @@ node scripts/plugin_release.ts . --check
 | 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
 | 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
 | `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 106 个方法 |
-| `METHOD_UNKNOWN` | 用了旧 SDK 或不支持的方法名；当前 SDK 已放行 6 种方法 | 升级 SDK / 手写分发；确认调用的是 `tool.invoke` / `hook.invoke` / `ui.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke` |
+| `METHOD_UNKNOWN` | 用了旧 SDK 或不支持的方法名；当前 SDK 已放行 7 种方法 | 升级 SDK / 手写分发；确认调用的是 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke` |
 | 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |
 | 插件被熔断 | 连续 3 次 hook 失败 | 修 handler；等 60 秒自动恢复 |
 | 授权后被拒 | `permissions` 声明与实际调用不符 | 清单补对应权限并重装 |

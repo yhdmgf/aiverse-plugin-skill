@@ -132,6 +132,7 @@ const CONTRIBUTION_KEYS = new Set([
 	"agents",
 	"workspaceTools",
 	"uiEntries",
+	"dashboards",
 	"tools",
 	"hooks",
 	"mcp",
@@ -171,6 +172,8 @@ const UI_ENTRY_KEYS = new Set([
 	"when",
 ]);
 const UI_ENTRY_WHEN_KEYS = new Set(["extensions", "filenames"]);
+const DASHBOARD_KEYS = new Set(["id", "title", "handler", "refreshOn"]);
+const DASHBOARD_REFRESH_REASONS = new Set(["session", "llm", "done", "manual", "button"]);
 const WORKSPACE_TOOL_KEYS = new Set(["id", "title", "description", "icon", "category", "pageFile"]);
 const SESSION_SOURCE_KEYS = new Set(["id", "title", "handlers"]);
 const SESSIONS_KEYS = new Set(["id", "title", "description", "handlers"]);
@@ -264,6 +267,7 @@ export const UI_SLOTS = [
 	"settings.help",
 	"drawer.footer",
 	"chat.header.menu",
+	"chat.input.toolbar",
 	"chat.welcome",
 	"chat.session.menu",
 	"files.tree.menu",
@@ -271,7 +275,7 @@ export const UI_SLOTS = [
 	"backup.data",
 ] as const;
 
-const ACTION_ONLY_SLOTS = new Set(["files.tree.menu", "editor.selection.menu"]);
+const ACTION_ONLY_SLOTS = new Set(["files.tree.menu", "editor.selection.menu", "chat.input.toolbar"]);
 const DATA_ONLY_SLOTS = new Set(["backup.data"]);
 
 /** 宿主支持的 hook 事件；与 PluginHookEvents 一一对应。 */
@@ -323,6 +327,7 @@ const THEME_FORBIDDEN_CONTRIBUTIONS = [
 	"languageServers",
 	"workspaceTools",
 	"uiEntries",
+	"dashboards",
 	"tools",
 	"hooks",
 	"mcp",
@@ -381,6 +386,7 @@ const MAX_LICENSE = 100;
 const MAX_REPOSITORY = 300;
 const MAX_LOCALES = 16;
 const MAX_IDS_PER_TYPE = 64;
+const MAX_DASHBOARDS = 2;
 const MAX_LANGUAGES = 16;
 const MAX_COMPLETIONS = 16;
 const MAX_LANGUAGE_SERVERS = 16;
@@ -993,6 +999,8 @@ class Validator {
 		if (hooks) contributes.hooks = hooks;
 		const uiEntries = this.readUiEntries(value.uiEntries);
 		if (uiEntries) contributes.uiEntries = uiEntries;
+		const dashboards = this.readDashboards(value.dashboards);
+		if (dashboards) contributes.dashboards = dashboards;
 		const workspaceTools = this.readWorkspaceTools(value.workspaceTools);
 		if (workspaceTools) contributes.workspaceTools = workspaceTools;
 		const sessionSources = this.readSessionSources(value.sessionSources);
@@ -1037,6 +1045,7 @@ class Validator {
 			(Array.isArray(contributes.sessions) && contributes.sessions.length > 0) ||
 			(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
 			(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
+			(Array.isArray(contributes.dashboards) && contributes.dashboards.length > 0) ||
 			(Array.isArray(contributes.uiEntries) &&
 				(contributes.uiEntries as Record<string, unknown>[]).some((entry) => entry.handler != null));
 		if (needsRuntime && !runtime) {
@@ -1044,7 +1053,7 @@ class Validator {
 			this.err(
 				"FIELD_MISSING",
 				"runtime",
-				"声明了 tools / hooks / sessionSources / sessions / executionBackends / workflows 或带 handler 的 uiEntries，但没有 runtime",
+				"声明了 tools / hooks / sessionSources / sessions / executionBackends / workflows / dashboards 或带 handler 的 uiEntries，但没有 runtime",
 			);
 		}
 
@@ -1433,6 +1442,87 @@ class Validator {
 					...(presentation === "sheet" ? { presentation: "sheet" } : {}),
 					...(item.sheet !== undefined ? { sheet: item.sheet } : {}),
 					...(when ? { when } : {}),
+				});
+			}
+		});
+		return ok ? result : null;
+	}
+
+	readDashboards(value: unknown): Record<string, unknown>[] | null {
+		if (value === undefined) return [];
+		if (!Array.isArray(value)) {
+			this.invalid("contributes.dashboards", "必须是数组");
+			return null;
+		}
+		if (value.length > MAX_DASHBOARDS) {
+			this.invalid("contributes.dashboards", `最多 ${MAX_DASHBOARDS} 项`);
+			return null;
+		}
+		const result: Record<string, unknown>[] = [];
+		const seen = new Set<string>();
+		let ok = true;
+		value.forEach((item, index) => {
+			const itemPath = `contributes.dashboards[${index}]`;
+			if (!lintIsObject(item)) {
+				this.invalid(itemPath);
+				ok = false;
+				return;
+			}
+			this.rejectUnknownKeys(item, DASHBOARD_KEYS, itemPath);
+			const id = typeof item.id === "string" && LOCAL_ID.test(item.id) ? item.id : null;
+			const title = item.title === undefined ? null : this.readLocalized(item.title, `${itemPath}.title`, MAX_NAME);
+			const handler =
+				typeof item.handler === "string" && HANDLER_NAME.test(item.handler.trim())
+					? item.handler.trim()
+					: null;
+			let refreshOn: string[] | null = null;
+			if (item.refreshOn !== undefined) {
+				if (!Array.isArray(item.refreshOn)) {
+					this.invalid(`${itemPath}.refreshOn`, "必须是数组");
+					ok = false;
+				} else if (item.refreshOn.length > DASHBOARD_REFRESH_REASONS.size) {
+					this.invalid(`${itemPath}.refreshOn`, "刷新时机不能重复且最多 5 项");
+					ok = false;
+				} else {
+					refreshOn = [];
+					const seenReasons = new Set<string>();
+					for (let i = 0; i < item.refreshOn.length; i += 1) {
+						const raw = item.refreshOn[i];
+						const reason = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+						if (!DASHBOARD_REFRESH_REASONS.has(reason) || seenReasons.has(reason)) {
+							this.invalid(`${itemPath}.refreshOn[${i}]`, "只能是 session / llm / done / manual / button 且不可重复");
+							ok = false;
+							continue;
+						}
+						seenReasons.add(reason);
+						refreshOn.push(reason);
+					}
+					if (refreshOn.length === 0) refreshOn = null;
+				}
+			}
+			if (!id) {
+				this.invalid(`${itemPath}.id`);
+				ok = false;
+			}
+			if (!title || !title.ok) {
+				this.invalid(`${itemPath}.title`);
+				ok = false;
+			}
+			if (!handler) {
+				this.invalid(`${itemPath}.handler`);
+				ok = false;
+			}
+			if (id && seen.has(id)) {
+				this.err("DUPLICATE_ID", `contributes.dashboards.${id}`, "同一类型内 id 重复");
+				ok = false;
+			}
+			if (ok && id && title?.ok && handler) {
+				seen.add(id);
+				result.push({
+					id,
+					title: title.value,
+					handler,
+					...(refreshOn ? { refreshOn } : {}),
 				});
 			}
 		});
@@ -2606,6 +2696,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 	const needs11 =
 		(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
 		(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
+		(Array.isArray(contributes.dashboards) && contributes.dashboards.length > 0) ||
 		(Array.isArray(contributes.sessions) && contributes.sessions.length > 0) ||
 		(Array.isArray(contributes.themes) && contributes.themes.length > 0) ||
 		(Array.isArray(contributes.languages) && contributes.languages.length > 0) ||
@@ -2618,7 +2709,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 			"API_RANGE_TOO_LOW",
 			"engines.pluginApi",
 			"使用了 1.1.0 才有的能力，建议把 pluginApi 提到 ^1.1.0",
-			"旧版宿主会把 executionBackends / workflows / sessions / themes / languages / completions / languageServers / when 当作未知字段拒绝安装",
+			"旧版宿主会把 executionBackends / workflows / dashboards / sessions / themes / languages / completions / languageServers / when 当作未知字段拒绝安装",
 		);
 	}
 	const hasProvider = Array.isArray(contributes.providers) && contributes.providers.length > 0;

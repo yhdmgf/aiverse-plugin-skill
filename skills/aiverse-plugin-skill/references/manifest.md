@@ -38,7 +38,7 @@
 | `license` | 是 | 1–100 字符 |
 | `icon` | 否 | 包内 `.png` / `.webp`（≤ 256 KiB）或内置图标名 |
 | `engines` | 是 | 只接受 `{ "pluginApi": "范围" }` |
-| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / sessions / executionBackends / workflows / 动作入口时必填；纯 themes（主题包）不需要，且主题清单禁止同时声明 runtime |
+| `runtime` | 条件必填 | 有 tools / hooks / sessionSources / sessions / executionBackends / workflows / dashboards / 动作入口时必填；纯 themes（主题包）不需要，且主题清单禁止同时声明 runtime |
 | `contributes` | 否 | 见下；纯 `styleTokens` 插件可省略其他内容（contributes 本身仍要有键）；声明非空 `themes` 时整个清单必须是纯主题包，不能再加任何其它贡献 |
 | `configPage` | 否 | 包内 `.html` / `.htm`；写在 `contributes.configPage` 也可，两处都有时以 contributes 为准 |
 | `styleTokens` | 否 | 与 `contributes.styleTokens` 同义，后者优先 |
@@ -61,7 +61,7 @@
   - `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、`>1.1.0`、`<=2.0.0`、`<2.0.0`、`=1.1.0`、`1.1.0`
   - 不支持 `1.x`、`*`、`||`、`1.0.0 - 2.0.0`
 - 宿主当前 `PluginApi.VERSION = 1.1.0`；范围不包含它时返回 `API_INCOMPATIBLE`。
-- 使用 `executionBackends`、`workflows`、`sessions`、`themes`、`languages`、`completions`、`languageServers` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当未知字段拒绝安装。
+- 使用 `executionBackends`、`workflows`、`sessions`、`themes`、`languages`、`completions`、`languageServers`、`dashboards` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当未知字段拒绝安装。
 
 ### 本地化文本
 
@@ -106,7 +106,7 @@
 
 ## contributes
 
-`contributes` 是对象，允许的键**恰好 23 个**；每个数组上限 64 项（`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16；`themes` 为 1–8 且仅限纯主题包），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
+`contributes` 是对象，允许的键**恰好 24 个**；每个数组上限 64 项（`dashboards` 为 2；`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16；`themes` 为 1–8 且仅限纯主题包），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
 
 ### 引用型：skills / agents / mcp
 
@@ -174,7 +174,28 @@
 - `icon` ≤ 32 字符，缺省 `book`。
 - `picker.items` ≤ 20 项：`id` ≤ 100、`label` ≤ 200、`description` ≤ 500，`id` 唯一。
 - `when` 只对 `editor.selection.menu` 生效：`extensions` / `filenames` 至少一项，各 ≤ 16 项；扩展名 `^[a-z0-9]{1,16}$`，文件名 `^[A-Za-z0-9_.+-]{1,64}$`。
+- `chat.input.toolbar` 只接受 `handler` 动作，入口显示为输入框工具栏「+」左侧的图标按钮，`icon` 建议明确指定；动作 handler 可返回 Adaptive Card（整体或放在 `card` 字段），宿主用底部弹层渲染，卡片内 `submit` 按钮以同一 handler 回调。
 - 同一插件每个槽位最多 2 个入口（`backup.data` 为 1）。
+
+### dashboards
+
+```json
+{
+  "dashboards": [
+    {
+      "id": "quota",
+      "title": { "default": "Quota", "zh-CN": "余额面板" },
+      "handler": "dashboard.render",
+      "refreshOn": ["session", "done", "manual", "button"]
+    }
+  ]
+}
+```
+
+- 最多 2 项，需要 `runtime`；宿主同时最多展示 4 个面板（供应商面板之后），内容由 handler 返回 Adaptive Card。
+- 只允许 `id`、`title`、`handler`、`refreshOn`；`id` 为局部 ID、同数组唯一；`title` 为本地化文本 ≤ 80；`handler` 匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`。
+- `refreshOn` 可选：`session` / `llm` / `done` / `manual` / `button`（忽略大小写），不可重复；缺省或空数组为 `session`、`done`、`manual`、`button`。
+- 同一 handler 处理渲染（`kind:"render"`）和卡片内 `submit` 回调（`kind:"action"`，带 `action.id` 与 `formValues`），便于在进程内保持状态；详见 [runtime-tools.md](runtime-tools.md)。
 
 ### workspaceTools
 
@@ -287,7 +308,7 @@
 ```
 
 - 引用型数组，**1–8 项**；每项只允许 `id`、`file`，`file` 必须是包内 `.json` 文件。
-- 声明非空 `themes` 时必须是**纯主题清单**：禁止顶层 `runtime`、`configPage` 与 `contributes.configPage`，也禁止再声明 skills / agents / languages / completions / languageServers / workspaceTools / uiEntries / tools / hooks / mcp / executionBackends / workflows / sessions / sessionSources / shizuku / overlay / backup / modelAccess / providers / styleTokens（分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`）。
+- 声明非空 `themes` 时必须是**纯主题清单**：禁止顶层 `runtime`、`configPage` 与 `contributes.configPage`，也禁止再声明 skills / agents / languages / completions / languageServers / workspaceTools / uiEntries / dashboards / tools / hooks / mcp / executionBackends / workflows / sessions / sessionSources / shizuku / overlay / backup / modelAccess / providers / styleTokens（分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`）。
 - 主题 JSON 格式（`schemaVersion: 1`、`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`）、亮度与资产限制见 [themes.md](themes.md)。
 - **不需要 `runtime`**；安装/加载时解析并校验 JSON 与资产，失败报 `CONTENT_INVALID`；无需进程即可在设置中按槽位选用。
 

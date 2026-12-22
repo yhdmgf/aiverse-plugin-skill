@@ -107,7 +107,7 @@ main {
 
 观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。外部插件会话的 `chat.session.selected` / `chat.session.deleted` / `chat.session.rewound` / `chat.model.changed` / `chat.mode.changed` / `chat.reasoning_effort.changed` / `chat.message.edited` / `chat.messages.deleted` 只要工作区匹配同样投递；`chat.session.created` 的 `source` 可能为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 可能为 `user` / `agent` / `goal`，`chat.*` payload 带 `sessionSource`，外部事件另带 `pluginId` / `sourceKey`。`provider.model.added` / `provider.model.removed` 是插件进程专属 Hook，不会推送给页面。
 
-## 13 个槽位
+## 14 个槽位
 
 | `slot` | 位置 | 接受 | 每插件上限 |
 |---|---|---|---|
@@ -119,13 +119,14 @@ main {
 | `settings.help` | 设置「帮助与关于」末尾 | 仅 `page` | 2 |
 | `drawer.footer` | 侧栏底部 | `page` / `handler` | 2 |
 | `chat.header.menu` | 聊天顶栏「更多」菜单 | `page` / `handler` | 2 |
+| `chat.input.toolbar` | 聊天输入框工具栏「+」左侧 | 仅 `handler` | 2 |
 | `chat.welcome` | 聊天空态建议区 | `page` / `handler` | 2 |
 | `chat.session.menu` | 会话长按菜单 | `page` / `handler` | 2 |
 | `files.tree.menu` | 文件树长按菜单 | 仅 `handler` | 2 |
 | `editor.selection.menu` | 编辑器选区浮动菜单 | 仅 `handler` | 2 |
 | `backup.data` | 备份页导出数据 | 仅数据选项 | 1 |
 
-入口只在插件启用时出现，排序由宿主决定。
+入口只在插件启用时出现，排序由宿主决定。`chat.input.toolbar` 的动作可返回 Adaptive Card（整体返回或放在 `card` 字段），宿主用底部弹层渲染；卡片内 `action: "submit"` 按钮会以 `kind: "action"`、`action.id`、`formValues` 再次调用同一 handler，返回的新卡片替换弹层内容。
 
 ## 动作入口与 picker
 

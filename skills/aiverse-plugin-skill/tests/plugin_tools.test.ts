@@ -551,3 +551,48 @@ test("hooks：新事件被接受，chat.message.display 必须是 transform", ()
 	assert.ok(issue);
 	assert.match(issue?.message ?? "", /transform/);
 });
+
+test("dashboards：校验数量、字段与刷新时机，并强制 runtime", () => {
+	const ok = baseManifest();
+	ok.contributes.dashboards = [
+		{ id: "quota", title: { default: "Quota" }, handler: "dashboard.render", refreshOn: ["session", "LLM", "done", "manual", "button"] },
+	];
+	const result = lintManifest(ok);
+	assert.equal(result.errors.length, 0, JSON.stringify(result.errors));
+	const item = (result.manifest!.contributes as any).dashboards[0];
+	assert.deepEqual(item.refreshOn, ["session", "llm", "done", "manual", "button"]);
+
+	const noRuntime = baseManifest();
+	delete noRuntime.runtime;
+	noRuntime.contributes = { dashboards: [{ id: "quota", title: "Quota", handler: "dashboard.render" }] };
+	assert.ok(lintManifest(noRuntime).errors.some((e) => e.code === "FIELD_MISSING" && e.path === "runtime"));
+
+	const duplicate = baseManifest();
+	duplicate.contributes.dashboards = [
+		{ id: "quota", title: "One", handler: "dashboard.a" },
+		{ id: "quota", title: "Two", handler: "dashboard.b" },
+	];
+	assert.ok(lintManifest(duplicate).errors.some((e) => e.code === "DUPLICATE_ID"));
+
+	const badReason = baseManifest();
+	badReason.contributes.dashboards = [
+		{ id: "quota", title: "Quota", handler: "dashboard.render", refreshOn: ["session", "bogus"] },
+	];
+	assert.ok(lintManifest(badReason).errors.some((e) => e.code === "FIELD_INVALID" && e.path.includes("refreshOn")));
+
+	const tooMany = baseManifest();
+	tooMany.contributes.dashboards = Array.from({ length: 3 }, (_, i) => ({
+		id: `d${i}`, title: "Dash", handler: "dashboard.render",
+	}));
+	assert.ok(lintManifest(tooMany).errors.some((e) => e.code === "FIELD_INVALID" && e.path === "contributes.dashboards"));
+});
+
+test("uiEntries：chat.input.toolbar 只接受 handler，且计入 14 个槽位", () => {
+	const ok = baseManifest();
+	ok.contributes.uiEntries = [{ id: "note", slot: "chat.input.toolbar", title: "Note", handler: "actions.note" }];
+	assert.equal(lintManifest(ok).errors.length, 0);
+
+	const pageOnly = baseManifest();
+	pageOnly.contributes.uiEntries = [{ id: "note", slot: "chat.input.toolbar", title: "Note", page: "pages/note.html" }];
+	assert.ok(lintManifest(pageOnly).errors.some((e) => e.code === "FIELD_INVALID" && e.path === "contributes.uiEntries[0].page"));
+});

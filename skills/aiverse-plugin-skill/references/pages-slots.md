@@ -126,7 +126,7 @@ main {
 | `editor.selection.menu` | 编辑器选区浮动菜单 | 仅 `handler` | 2 |
 | `backup.data` | 备份页导出数据 | 仅数据选项 | 1 |
 
-入口只在插件启用时出现，排序由宿主决定。`chat.input.toolbar` 的动作可返回 Adaptive Card（整体返回或放在 `card` 字段），宿主用底部弹层渲染；卡片内 `action: "submit"` 按钮会以 `kind: "action"`、`action.id`、`formValues` 再次调用同一 handler，返回的新卡片替换弹层内容。
+入口只在插件启用时出现，排序由宿主决定。`chat.input.toolbar` 仍走 `ui.invoke`：聊天页点击时会带 `entryId`、`slot` 以及当前会话的 `context`，动作可返回 Adaptive Card（整体返回或放在 `card` 字段），宿主用无固定标题的底部弹层渲染；卡片内 `action: "submit"` 按钮会以 `kind: "action"`、`action.id`、`formValues` 再次调用同一 handler（仍带 `context`），返回的新卡片替换弹层内容。弹层打开期间，宿主会在会话就绪、每次模型请求返回、一轮任务结束时静默重拉同一 handler，并保留已填的表单值。
 
 ## 动作入口与 picker
 

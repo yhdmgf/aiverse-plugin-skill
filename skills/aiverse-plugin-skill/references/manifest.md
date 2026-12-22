@@ -174,7 +174,7 @@
 - `icon` ≤ 32 字符，缺省 `book`。
 - `picker.items` ≤ 20 项：`id` ≤ 100、`label` ≤ 200、`description` ≤ 500，`id` 唯一。
 - `when` 只对 `editor.selection.menu` 生效：`extensions` / `filenames` 至少一项，各 ≤ 16 项；扩展名 `^[a-z0-9]{1,16}$`，文件名 `^[A-Za-z0-9_.+-]{1,64}$`。
-- `chat.input.toolbar` 只接受 `handler` 动作，入口显示为输入框工具栏「+」左侧的图标按钮，`icon` 建议明确指定；动作 handler 可返回 Adaptive Card（整体或放在 `card` 字段），宿主用底部弹层渲染，卡片内 `submit` 按钮以同一 handler 回调。
+- `chat.input.toolbar` 只接受 `handler` 动作，入口显示为输入框工具栏「+」左侧的图标按钮，`icon` 建议明确指定；动作 handler 可返回 Adaptive Card（整体或放在 `card` 字段），宿主用底部弹层渲染（弹层没有固定标题），卡片内 `submit` 按钮以同一 handler 回调；聊天页调用 `ui.invoke` 时会额外带当前会话的 `context`。
 - 同一插件每个槽位最多 2 个入口（`backup.data` 为 1）。
 
 ### dashboards
@@ -184,7 +184,6 @@
   "dashboards": [
     {
       "id": "quota",
-      "title": { "default": "Quota", "zh-CN": "余额面板" },
       "handler": "dashboard.render",
       "refreshOn": ["session", "done", "manual", "button"]
     }
@@ -193,9 +192,10 @@
 ```
 
 - 最多 2 项，需要 `runtime`；宿主同时最多展示 4 个面板（供应商面板之后），内容由 handler 返回 Adaptive Card。
-- 只允许 `id`、`title`、`handler`、`refreshOn`；`id` 为局部 ID、同数组唯一；`title` 为本地化文本 ≤ 80；`handler` 匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`。
+- 只允许 `id`、`handler`、`refreshOn`；`id` 为局部 ID、同数组唯一；`handler` 匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`。**没有 `title` 字段**，写了会被当作未知字段拒绝；面板没有固定标题，收起态与展开态都由卡片本身体现。
 - `refreshOn` 可选：`session` / `llm` / `done` / `manual` / `button`（忽略大小写），不可重复；缺省或空数组为 `session`、`done`、`manual`、`button`。
-- 同一 handler 处理渲染（`kind:"render"`）和卡片内 `submit` 回调（`kind:"action"`，带 `action.id` 与 `formValues`），便于在进程内保持状态；详见 [runtime-tools.md](runtime-tools.md)。
+- 面板默认不占位：handler 首次返回卡片后才显示；渲染（`kind:"render"`）或提交回调（`kind:"action"`）返回 `null` 表示本次不展示并让出位置，下次按 `refreshOn` 再询问时返回卡片会重新出现。
+- 同一 handler 处理渲染和卡片内 `submit` 回调（`kind:"action"` 时带 `action.id` 与 `formValues`），便于在进程内保持状态；详见 [runtime-tools.md](runtime-tools.md)。
 
 ### workspaceTools
 

@@ -555,34 +555,39 @@ test("hooks：新事件被接受，chat.message.display 必须是 transform", ()
 test("dashboards：校验数量、字段与刷新时机，并强制 runtime", () => {
 	const ok = baseManifest();
 	ok.contributes.dashboards = [
-		{ id: "quota", title: { default: "Quota" }, handler: "dashboard.render", refreshOn: ["session", "LLM", "done", "manual", "button"] },
+		{ id: "quota", handler: "dashboard.render", refreshOn: ["session", "LLM", "done", "manual", "button"] },
 	];
 	const result = lintManifest(ok);
 	assert.equal(result.errors.length, 0, JSON.stringify(result.errors));
 	const item = (result.manifest!.contributes as any).dashboards[0];
 	assert.deepEqual(item.refreshOn, ["session", "llm", "done", "manual", "button"]);
+	assert.equal("title" in item, false);
+
+	const withTitle = baseManifest();
+	withTitle.contributes.dashboards = [{ id: "quota", title: "Quota", handler: "dashboard.render" }];
+	assert.ok(lintManifest(withTitle).errors.some((e) => e.code === "UNSUPPORTED_FIELD" && e.path.endsWith("dashboards[0].title")));
 
 	const noRuntime = baseManifest();
 	delete noRuntime.runtime;
-	noRuntime.contributes = { dashboards: [{ id: "quota", title: "Quota", handler: "dashboard.render" }] };
+	noRuntime.contributes = { dashboards: [{ id: "quota", handler: "dashboard.render" }] };
 	assert.ok(lintManifest(noRuntime).errors.some((e) => e.code === "FIELD_MISSING" && e.path === "runtime"));
 
 	const duplicate = baseManifest();
 	duplicate.contributes.dashboards = [
-		{ id: "quota", title: "One", handler: "dashboard.a" },
-		{ id: "quota", title: "Two", handler: "dashboard.b" },
+		{ id: "quota", handler: "dashboard.a" },
+		{ id: "quota", handler: "dashboard.b" },
 	];
 	assert.ok(lintManifest(duplicate).errors.some((e) => e.code === "DUPLICATE_ID"));
 
 	const badReason = baseManifest();
 	badReason.contributes.dashboards = [
-		{ id: "quota", title: "Quota", handler: "dashboard.render", refreshOn: ["session", "bogus"] },
+		{ id: "quota", handler: "dashboard.render", refreshOn: ["session", "bogus"] },
 	];
 	assert.ok(lintManifest(badReason).errors.some((e) => e.code === "FIELD_INVALID" && e.path.includes("refreshOn")));
 
 	const tooMany = baseManifest();
 	tooMany.contributes.dashboards = Array.from({ length: 3 }, (_, i) => ({
-		id: `d${i}`, title: "Dash", handler: "dashboard.render",
+		id: `d${i}`, handler: "dashboard.render",
 	}));
 	assert.ok(lintManifest(tooMany).errors.some((e) => e.code === "FIELD_INVALID" && e.path === "contributes.dashboards"));
 });

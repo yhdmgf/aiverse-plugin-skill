@@ -172,7 +172,7 @@ const UI_ENTRY_KEYS = new Set([
 	"when",
 ]);
 const UI_ENTRY_WHEN_KEYS = new Set(["extensions", "filenames"]);
-const DASHBOARD_KEYS = new Set(["id", "title", "handler", "refreshOn"]);
+const DASHBOARD_KEYS = new Set(["id", "handler", "refreshOn"]);
 const DASHBOARD_REFRESH_REASONS = new Set(["session", "llm", "done", "manual", "button"]);
 const WORKSPACE_TOOL_KEYS = new Set(["id", "title", "description", "icon", "category", "pageFile"]);
 const SESSION_SOURCE_KEYS = new Set(["id", "title", "handlers"]);
@@ -1504,10 +1504,6 @@ class Validator {
 				this.invalid(`${itemPath}.id`);
 				ok = false;
 			}
-			if (!title || !title.ok) {
-				this.invalid(`${itemPath}.title`);
-				ok = false;
-			}
 			if (!handler) {
 				this.invalid(`${itemPath}.handler`);
 				ok = false;
@@ -1516,11 +1512,10 @@ class Validator {
 				this.err("DUPLICATE_ID", `contributes.dashboards.${id}`, "同一类型内 id 重复");
 				ok = false;
 			}
-			if (ok && id && title?.ok && handler) {
+			if (ok && id && handler) {
 				seen.add(id);
 				result.push({
 					id,
-					title: title.value,
 					handler,
 					...(refreshOn ? { refreshOn } : {}),
 				});

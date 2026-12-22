@@ -6,7 +6,7 @@
 
 - **清单全量校验**（`--check` 内置）：复刻宿主 `PluginManifestParser`，校验 15 个顶层字段、`id` / `publisher` 规则、严格 semver 与 `pluginApi` 范围、24 类贡献（含 `sessions` / `themes` / `executionBackends` / `workflows` / `dashboards`）、槽位组合、Hook 模式、`styleTokens` 范围与颜色、主题包规格与资产、引用文件存在与大小。
 - **包审计**（`--check` 内置）：检查 zip 体积、文件数、单文件与解压总量、路径层级、重复文件（含大小写）、声明文件单文件上限。
-- **运行时协议说明**：stdio 单行 JSON-RPC 2.0 + 二进制 IPC（握手、帧格式、流式/上传、NDJSON 回退）、7 种 invoke 下发方法（含 `dashboard.invoke` / `sessions.invoke`）、依赖缓存、并发 8、超时与熔断规则。
+- **运行时协议说明**：stdio 单行 JSON-RPC 2.0 + 二进制 IPC（握手、帧格式、流式/上传、NDJSON 回退）、7 种 invoke 下发方法（含 `dashboard.invoke` / `sessions.invoke`）、自定义面板按需显示与工具栏弹层同步刷新、Adaptive Card 排版与 SDK `Card` 构建器、依赖缓存、并发 8、超时与熔断规则。
 - **执行后端与工作流**：`executionBackends`（二进制文件流、execStream/execHealth、终端、工作区）与 `workflows`（SDK 异步生成器、二进制流、recentMessages、全部附件读取、压缩与标题）的清单字段与进程协议。
 - **外部会话源与主题包**：旧版 `sessionSources` 与新版 `sessions`（`sessions.invoke`）双协议、主题包 JSON 规格（`contributes.themes`）与槽位选择。
 - **宿主 API 对照**：106 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层）。

@@ -1,13 +1,13 @@
 ---
 name: aiverse-plugin-skill
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 ed5707c 源码）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 2be745d 源码）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
+适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口，以及 PR #794 / #795 / #796 的卡片排版增强、面板按需显示与持久化示例）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
 
 ## 模块参考文档
 
@@ -157,7 +157,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 
 - `page` 与 `handler` 必须且只能出现一个；`backup.data` 两者都不接受。
 - 设置页槽位只接受页面；文件树 / 编辑器选区 / `chat.input.toolbar` 只接受动作；`backup.data` 必须配合 `contributes.backup` 与 `backup.export.before`。
-- `chat.input.toolbar` 动作可返回 Adaptive Card（整体返回或放在 `card` 字段），宿主用底部弹层渲染，卡片内 `submit` 按钮以同一 handler 回调。
+- `chat.input.toolbar` 动作走 `ui.invoke`，聊天页会带当前会话 `context`；动作可返回 Adaptive Card（整体返回或放在 `card` 字段），宿主用无固定标题的底部弹层渲染，卡片内 `submit` 按钮以同一 handler 回调并带 `kind` / `action` / `formValues` / `context`；弹层打开期间跟随自动刷新时机静默重拉。
 - 同一插件在每个槽位最多 2 个入口（`backup.data` 为 1）。
 
 ### Hook 的 34 个事件
@@ -198,7 +198,8 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 ### 近期新增能力速查（30e456a～7569392）
 
 - **二进制 IPC**：`AICODE_IPC_SOCKET` / `AICODE_IPC_TOKEN`，SDK `definePlugin()` 自动建 `PluginIpcServer`、发 `ipc.ready`，握手后 `hostCall` / `emit` 走 IPC；支持二进制结果、流式 `AsyncIterable`、`uploadBinary` 与 NDJSON 自动回退。详见 [binary-ipc.md](references/binary-ipc.md)。
-- **自定义面板与输入工具栏**：新增 `contributes.dashboards`（≤2 项）与 `chat.input.toolbar` 槽位；`dashboard.invoke` 渲染/回调 handler，返回 Adaptive Card；渲染 15 秒、回调 30 秒，卡片 ≤1 MiB、表单 ≤256 KiB。详见 [manifest.md](references/manifest.md)、[runtime-tools.md](references/runtime-tools.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **自定义面板与输入工具栏**：`contributes.dashboards`（≤2 项，字段仅 `id` / `handler` / `refreshOn`，无 `title`）与 `chat.input.toolbar` 槽位；`dashboard.invoke` / `ui.invoke` 的 handler 接收 `context`，返回 Adaptive Card（`null` 表示本次不展示并让出面板位置）；渲染 15 秒、回调 30 秒，卡片 ≤1 MiB、表单 ≤256 KiB。面板默认不占位，首次返回卡片后才出现。详见 [manifest.md](references/manifest.md)、[runtime-tools.md](references/runtime-tools.md) 与 [pages-slots.md](references/pages-slots.md)。
+- **Adaptive Card 与 SDK `Card`**：根对象支持 `gap` / `compact`；`TextBlock.strike`、`Badge.size` / `border`、`Container.border`、`ColumnSet.verticalContentAlignment`、`FactSet.gap`、`Divider` 的 `None`、Row 的 `flex` 布局；内置 286 个 Feather 图标与自定义 SVG `path` / `viewBox`；SDK 导出 `Card` 构建器（`Card.build`、`text` / `row` / `column` / `container` / `icon` / `svg` / `badge` / `input` 等）。详见 [runtime-tools.md](references/runtime-tools.md)。
 - **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
 - **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；`refresh` / `readMessages` / `readAttachment` / `createSession` / `deleteSession` / `renameSession` / `pinSession` 均已接通，`watchMessages` 仅作为通知调用，打开发送仍不支持。详见 [sessions.md](references/sessions.md)。
 - **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择；1–8 项且必须为纯主题包（不能带 runtime 或其它贡献）。详见 [themes.md](references/themes.md)。
@@ -250,7 +251,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - 插件索引仓库：<https://github.com/yhdmgf/aiverseRules>
 - 官方插件源码与发布工作流示例：<https://github.com/yhdmgf/aiverse-plugins>
 - SDK 与示例插件：<https://www.aivapp.cn/advanced/plugin/sdk>
-- 示例插件（19 个，含 `chat-display`、`editor-actions`、`editor-completions`、`language-demo`、`lsp-gopls`、`lsp-intelephense`、`theme-demo`、`backup-helper` 等）：<https://github.com/yhdmgf/AiVerse/tree/main/plugins/samples>
+- 示例插件（20 个，含 `chat-display`、`editor-actions`、`editor-completions`、`language-demo`、`lsp-gopls`、`lsp-intelephense`、`theme-demo`、`dashboard-demo`、`backup-helper` 等）：<https://github.com/yhdmgf/AiVerse/tree/main/plugins/samples>
 - 商店仓库：<https://github.com/yhdmgf/aiverseRules>
 
 > 官网没有 `plugin-dev` 单页；插件文档都在 `/advanced/plugin/` 下，路径不带 `/docs` 前缀。

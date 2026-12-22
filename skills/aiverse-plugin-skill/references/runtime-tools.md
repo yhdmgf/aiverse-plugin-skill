@@ -134,7 +134,8 @@ export const tools: Record<string, PluginHandler> = {
 | `githubMirror()` / `githubUrl(url, mirror?)` | 读取 `AICODE_GITHUB_MIRROR`（或显式第二参）并改写 GitHub 下载地址 |
 | `PluginIpcServer`、`binaryResult`、`isBinaryResult`、`encodeFrame`、`FrameDecoder`、`PluginRequestContext`、`CoalescedEventSender` 等 | 二进制 IPC 与帧工具（见 [binary-ipc.md](binary-ipc.md)） |
 | `PluginHandler` / `PluginArgs` / `PluginRequestContext` | handler 与入参 / 上下文类型 |
-| `DashboardArgs` / `DashboardContextArgs` / `DashboardCard` | 自定义面板与工具栏弹层 handler 入参及 Adaptive Card 类型 |
+| `Card` / `CardNode` / `CardTextOptions` 等 | Adaptive Card 构建器与元素类型（见下文「Adaptive Card 与 SDK Card 构建器」） |
+| `DashboardArgs` / `DashboardContextArgs` / `DashboardCard` / `UiActionResult` | 自定义面板与工具栏弹层 handler 入参 / 返回值及 Adaptive Card 类型 |
 
 handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries[].handler`、`dashboards[].handler`、`sessionSources[].handlers.*`、`sessions[].handlers.*`、`executionBackends[].handlers.*`、`workflows[].handlers.*` 完全一致。
 
@@ -160,20 +161,22 @@ handler 键必须与清单里 `tools[].handler`、`hooks[].handler`、`uiEntries
 - 首个合法委托固定归属其插件、版本与 handler，后续 hook 仍可改参数或拒绝，但不能抢占执行方。
 - 委托 handler 会收到 `operation: "start" | "next" | "cancel"`；单次操作 35 秒（cancel 2 秒），整轮最长 30 分钟。
 
-## 自定义面板 handler
+## 自定义面板、工具栏弹层与 Adaptive Card
 
 `contributes.dashboards` 的 handler 经 `dashboard.invoke` 调用：
 
 - `kind: "render"`：渲染卡片，args 为 `{kind, id, context}`（`id` 为面板局部 ID）。
 - `kind: "action"`：处理卡片内 `action: "submit"` 按钮的回调，args 额外带 `action: {id}` 与 `formValues`（同卡片内 `Input.*` 节点的值）。
 - `context` 与供应商面板脚本的环境变量同构（`model`、`workspacePath`、`workspaceName`、`sessionId`、token 统计与调用聚合、上下文用量、模型能力/价格、`agentState`、`sessionMode`、`reasoningEffort`、`refreshReason` 等）。
-- 返回 Adaptive Card 对象或其 JSON 文本；卡片为空或只有空 `body` 时按错误处理。
+- 返回 Adaptive Card 对象或其 JSON 文本；返回 `null` 表示本次不展示。面板默认不占位：首次渲染出卡片后才显示，之后 `render` 或 `action` 返回 `null` 会隐藏并让出位置，下一次按 `refreshOn` 再询问时返回卡片又会重新出现。卡片为空或只有空 `body` 仍按错误处理（不要把解析失败当成隐藏）。
 - 限制：渲染超时 15 秒、回调超时 30 秒；卡片文本 >1 MiB 报 `DASHBOARD_CARD_TOO_LARGE`，表单值 >256 KiB 报 `DASHBOARD_FORM_TOO_LARGE`，空卡片报 `DASHBOARD_CARD_EMPTY`，面板/插件不可用报 `DASHBOARD_UNAVAILABLE`。
 
 `chat.input.toolbar` 入口的 handler 仍经 `ui.invoke` 调用：
 
-- 初始参数与普通动作入口一致（`entryId`、`slot` 及当前上下文）；返回 Adaptive Card 对象或把卡片放在 `card` 字段，宿主用底部弹层渲染。
-- 卡片内 `action: "submit"` 按钮以同一 handler 回调，额外带 `kind: "action"`、`action: {id}` 与 `formValues`；不提供 `id` / `context` 参数。卡片内 `Input.choiceset`（别名 `InputSelect`、`Select`、`Dropdown`）是下拉单选，`Input.select` 不是有效节点类型。
+- 初始参数与普通动作入口一致（`entryId`、`slot` 及命中 `picker` 时的 `selected` 等），并在聊天页额外带当前会话的 `context`；返回 Adaptive Card 对象或把卡片放在 `card` 字段，宿主用底部弹层渲染（弹层没有固定标题，内容从卡片第一行起）。
+- 卡片内 `action: "submit"` 按钮以同一 handler 回调，额外带 `kind: "action"`、`action: {id}` 与 `formValues`，仍调用 `ui.invoke` 且带 `context`；没有顶层的 `id` 字段（面板才有）。`openUrl` 与 `copy` 在面板和弹层中都生效。
+- 弹层打开期间，宿主会在会话就绪、每次模型请求返回、一轮任务结束时静默重拉同一 handler（不带 `action`，带最新 `context`），返回的新卡片替换内容并保留已填表单值。
+- 卡片内 `Input.choiceset`（别名 `InputSelect`、`Select`、`Dropdown`）是下拉单选，`Input.select` 不是有效节点类型。
 
 ```ts
 import { definePlugin, type DashboardArgs, type DashboardCard } from "@jieapi/plugin-sdk";
@@ -196,6 +199,38 @@ definePlugin({
   },
 });
 ```
+
+### Adaptive Card 与 SDK Card 构建器
+
+卡片根对象：`type: "AdaptiveCard"`、`version`（缺省 `"1.5"`）、`compact`（收起态；缺省由宿主取 `body` 前几项生成）、`gap`（展开态 `body` 顶层间距，dp，缺省 8）、`body` 数组。元素可用 `"visible": false` 或 `"isVisible": false` 隐藏；面板无固定标题，收起行与展开正文全部由卡片排版。
+
+| 元素 / 选项 | 插件需知道的要点 |
+|---|---|
+| `TextBlock` | 支持 `text`、`size`、`weight`、`color`、`isSubtle`、`maxLines`、`lineHeight`、`strike`（删除线）、`horizontalAlignment`、`verticalAlignment`、`padding` / `margin`、`flex` |
+| `Row` | `items`、`gap`、`verticalAlignment`；未声明 `weight` / `flex` 的子元素按内容宽度（文本也不撑满容器），`Column` / `ColumnSet` 缺省占一份剩余宽度，要弹性用 `flex`；`TextBlock` 的 `weight` 是字重，不能用数值当权重 |
+| `Column` / `ColumnSet` | 支持 `gap`、`padding` / `margin`、`minHeight` / `maxHeight`、`separator`、`width` / `widthDp`、水平与纵向对齐（`verticalContentAlignment`：`Top` / `Center` / `Bottom`） |
+| `Container` | 支持 `style`、`cornerRadius`、`gap`、`padding` / `margin`、`border`（`false` 不描边；语义色或 `#RRGGBB` 覆盖边框色；缺省按样式），`bleed` |
+| `Badge` | `text`、`style`、`icon`、`size`（文字与图标字号，sp，缺省 11）、`border`（缺省 `true`；`false` 只留底色） |
+| `FactSet` | `facts: [{title, value}]`、`size`（缺省 12）、`gap`（行距，dp，缺省 4） |
+| `Image` | 内置 `icon` 查全量 286 个 Feather 图标（不区分大小写、`_` / `-`，如 `bar-chart-2`、`help-circle`）；自定义图标用 `path`（SVG path 的 `d`）+ `viewBox`（边长或 `"0 0 w h"`），`size` 以长边为准等比缩放，填充色由 `color` 决定 |
+| `Divider` | `spacing`：`None` / `Small` / `Medium` / `Large` |
+| `ProgressBar` / `Metric` / `StatusDot` / `ActionButton` / `Input.*` | 见官方自定义面板文档；`Input.*` 的值随同卡片内 `submit` 以 `formValues[id]` 回到 handler |
+
+TypeScript 插件可直接用 SDK 导出的 `Card` 构建器（`Card.build(body, { compact?, gap? })` 返回 `DashboardCard`）：
+
+| 方法 | 对应节点 / 作用 |
+|---|---|
+| `Card.text(text, { size, fontWeight, color, subtle, align, maxLines, lineHeight, strike, flex })` | `TextBlock` |
+| `Card.row(items, { gap, valign })` / `Card.column(items, { width, widthDp, separator, align, valign, gap })` / `Card.columns(items, { gap, align })` | `Row` / `Column` / `ColumnSet` |
+| `Card.container(items, { style, radius, border, bleed, gap })` | `Container` |
+| `Card.icon(name, { size, color })` / `Card.svg(path, { viewBox, size, color })` | 内置 Feather 图标 / 自定义 SVG path |
+| `Card.progress(value, { color, trackColor, height, radius, animated, showPercent, text })` | `ProgressBar` |
+| `Card.facts([[title, value]], { size, gap })` | `FactSet` |
+| `Card.badge(text, style, { icon, size, border })` / `Card.dot(color, size)` / `Card.divider(spacing)` | `Badge` / `StatusDot` / `Divider` |
+| `Card.spacer(height)` / `Card.fill()` | `Spacer`（后者 `flex: 1` 占满剩余宽度） |
+| `Card.button(title, { action, id, url, value, icon, style })` | `ActionButton` |
+| `Card.metric({ label, value, unit, subText, percent, color, trend })` | `Metric` |
+| `Card.input(id, { label, placeholder, defaultValue, multiline })` | `Input.text` |
 
 ## 外部会话源 handler
 

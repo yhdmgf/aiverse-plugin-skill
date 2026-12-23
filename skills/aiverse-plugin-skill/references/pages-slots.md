@@ -3,19 +3,38 @@
 插件页面（槽位 `page`、`workspaceTools.pageFile`、`configPage`、overlay `page`）由宿主 WebView 加载。资源只经虚拟域提供：
 
 - `https://appassets.androidplatform.net/plugin/` → 插件安装目录
-- `https://appassets.androidplatform.net/__aicode/` → 宿主 UI 资产
+- `https://appassets.androidplatform.net/__aicode/` → 宿主主题与页面桥（`theme.css` / `aicode.js`）
 - 不暴露本地文件系统
 
 页面 CSP：脚本只允许包内与内联；样式、图片、字体允许 https；`connect-src` 允许 http / https；**禁止 iframe、object、远程脚本**；页面资源不走浏览器缓存，插件更新后不会继续用旧内容。
 
 ## 引入
 
+新插件推荐直接用官方脚手架创建，Vue、vue-router 与 `@jieapi/plugin-sdk/ui` 都由项目自己依赖并随页面打包：
+
+```bash
+npm create aicode-plugin@latest
+```
+
+页面 HTML 壳只保留宿主的主题变量和页面桥：
+
 ```html
-<script src="/__aicode/aicode.js"></script>
-<script src="/__aicode/vue.global.prod.js"></script>
-<script src="/__aicode/aicode-ui-vue.js"></script>
-<link rel="stylesheet" href="/__aicode/ui.css" />
 <link rel="stylesheet" href="/__aicode/theme.css" />
+<script src="/__aicode/aicode.js"></script>
+<script type="module" src="./index.ts"></script>
+```
+
+Vue 入口自行安装并注册组件库：
+
+```ts
+import { createApp } from 'vue';
+import { createRouter, createWebHashHistory } from 'vue-router';
+import { AicodeUI } from '@jieapi/plugin-sdk/ui';
+import '@jieapi/plugin-sdk/ui.css';
+import App from './index.vue';
+
+const router = createRouter({ history: createWebHashHistory(), routes: [] });
+createApp(App).use(AicodeUI).use(router).mount('#app');
 ```
 
 宿主暴露 `window.aicode`，并提供同对象别名 `window.aiverse`。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。源码里 `PluginWebBridge` 实际分发 **95 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 处理 `overlay.self` 等；官网标题写「100 个分支」是含前端别名 / 封装的口径。
@@ -27,19 +46,19 @@ const out = await aicode.bash("ls -1", { timeout: 10 });
 aicode.events.on((event) => console.log(event.name, event.payload));
 ```
 
-## 宿主 UI 资产
+## 宿主机提供的基础资源
 
 | 资源 | 用途 |
 |---|---|
 | `aicode.js` | 页面桥脚本 |
-| `vue.global.prod.js` | 全局 Vue 构建 |
-| `aicode-ui-vue.js` | 宿主 UI 组件库（先加载 Vue） |
-| `ui.css` | 宿主 UI 样式 |
 | `theme.css` | 按当前主题实时生成的 CSS 变量 |
 | `eruda.min.js` | 页面内调试控制台 |
-| `markdown/` | Markdown 渲染资源 |
+| `markdown/` | Markdown 渲染资源（存量页面兼容；新页面建议用 `@jieapi/plugin-sdk/ui`） |
 
-样式类名与 App 设置页对齐：`.aicode-page`（无内边距）、`.aicode-page-header` / `.aicode-page-title`（吸顶 64 高，标题 22）、`.aicode-group` / `.aicode-group-header`、`.aicode-card`（圆角 14）、`.aicode-row`、`.aicode-markdown`、`.aicode-field` / `.aicode-input` / `.aicode-textarea`（触控目标 ≥ 44）。
+> [!IMPORTANT]
+> `vue.global.prod.js`、`vue-router.global.prod.js`、`aicode-ui-vue.js`、`ui.css` 只用于兼容旧插件。新插件不要引用这些宿主内置资产；1.16 起上游将移除 App 内置 Vue，依赖它们的旧页面会无法正常显示。请改为项目内引入 `vue`、`vue-router`、`@jieapi/plugin-sdk/ui` 并随插件打包。
+
+样式类名与 App 设置页对齐：`.aicode-page`（无内边距）、`.aicode-page-header` / `.aicode-page-title`（吸顶 64 高，标题 22）、`.aicode-group` / `.aicode-group-header`、`.aicode-card`（圆角 14）、`.aicode-row`、`.aicode-markdown`、`.aicode-field` / `.aicode-input` / `.aicode-textarea`（触控目标 ≥ 44）。使用 Vue 时，这些样式由 `@jieapi/plugin-sdk/ui.css` 随项目打包；纯静态页面不要引用宿主 `/__aicode/ui.css`，需要的样式请写进插件自己的 CSS。
 
 主题变量同时提供 `--aiverse-*` 与 `--aicode-*` 前缀：`page-bg`、`card-surface`、`surface`、`surface-variant`、`on-surface`、`on-surface-variant`、`subtle-text`、`subtle-border`、`primary`、`on-primary`、`primary-container`、`primary-soft`、`tertiary`、`tertiary-soft`、`error`、`success`、`warning`、`outline`、`text-field-border`、`space-xs` 4 / `space-sm` 8 / `space-md` 12 / `space-lg` 16 / `space-xl` 24、`radius-xs` 4 … `radius-xl` 16、`font-scale`、`font-sans`、`font-mono`、`touch-target` 44。
 
@@ -217,22 +236,23 @@ main {
 
 ## 最小页面
 
+Vue 页面直接使用脚手架模板即可；下面是**不依赖构建和宿主 UI 库**的最小静态页面示例，所有样式都在插件内自包含：
+
 ```html
 <!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="/__aicode/ui.css" />
+    <link rel="stylesheet" href="/__aicode/theme.css" />
+    <style>
+      body { margin: 0; padding: 16px; font-family: var(--aiverse-font-sans, system-ui, sans-serif); }
+      .card { padding: 14px 16px; border-radius: var(--aiverse-radius-md, 12px); background: var(--aiverse-card-surface, rgba(127,127,127,.08)); }
+    </style>
   </head>
   <body>
-    <main class="aicode-page">
-      <header class="aicode-page-header"><h1 class="aicode-page-title">Hello</h1></header>
-      <section class="aicode-group">
-        <div class="aicode-card">
-          <div class="aicode-row" id="info">加载中…</div>
-        </div>
-      </section>
+    <main>
+      <div class="card" id="info">加载中…</div>
     </main>
     <script src="/__aicode/aicode.js"></script>
     <script src="./panel.js"></script>

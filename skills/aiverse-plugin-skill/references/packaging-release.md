@@ -14,11 +14,13 @@ npx esbuild src/index.ts --bundle --platform=node --format=esm \
 ```ts
 // vite.config.ts
 import { defineConfig } from "vite";
+import vue from "@vitejs/plugin-vue";
 import { resolve } from "node:path";
 
 export default defineConfig({
   root: "src/pages",
   base: "./",
+  plugins: [vue()],
   build: {
     outDir: resolve(__dirname, "dist/pages"),
     emptyOutDir: true,
@@ -39,7 +41,7 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 要点：
 
 - 页面 `base` 用 `./`，否则打出的 `/assets/xxx.js` 在虚拟域下 404。
-- 页面里引用宿主 UI 资产写绝对路径 `/__aicode/*`，不要打进自己的 bundle。
+- HTML 壳只引用宿主基础资源 `/__aicode/theme.css` 与 `/__aicode/aicode.js`；Vue、vue-router、`@jieapi/plugin-sdk/ui` 和 `@jieapi/plugin-sdk/ui.css` 要打进页面产物，不要引用宿主旧资产 `vue.global.prod.js`、`aicode-ui-vue.js`、`/__aicode/ui.css`。
 - 不要打包 `node_modules` / `.venv` 到 zip：宿主运行期会把依赖缓存目录链接进插件安装目录（见 [runtime-tools.md](runtime-tools.md)），侧载/打包也会跳过它们；原生依赖（如 sqlite、sharp）要么换成纯 JS 方案，要么确认目标容器架构并随包携带编译产物。
 - `runtime.type` 源码只接受 `javascript`（默认，配 `entry`）与 `python`（配 `entry`，依赖走 `dependencies`）；**没有 `command` 类型**，旧文档里的 `runtime.type: "command"` 写法会被拒绝。
 

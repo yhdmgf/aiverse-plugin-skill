@@ -62,8 +62,8 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 1. **定能力边界**：列出要用到的贡献类型，先写「最小可用清单」，不要一上来铺满所有字段。
 2. **写 `plugin.json`**：按 manifest 参考逐个字段对照；`id` 用 `发布者.插件名`，`publisher` 必须等于第一段，`engines.pluginApi` 至少 `^1.1.0`。
 3. **实现进程侧**（如需要）：`runtime` 指向构建产物；handler 用宿主约定的键名；只通过 `hostCall('host.x.y', params)` 访问宿主。
-4. **实现页面侧**（如需要）：页面是普通 HTML，经 `/__aicode/aicode.js` 注入的 `aicode` 对象调用宿主；资源一律相对路径。
-5. **构建**：TypeScript 用 esbuild 打成单文件；页面用 Vite 打成自包含 HTML（或至少把资源一起放进包）。
+4. **实现页面侧**（如需要）：推荐用 `npm create aicode-plugin@latest` 脚手架，Vue + vue-router + `@jieapi/plugin-sdk/ui` 随页面打包；经 `/__aicode/aicode.js` 注入的 `aicode` 对象调用宿主，资源一律相对路径。不要引用宿主内置 Vue、`aicode-ui-vue.js` 或 `/__aicode/ui.css`。
+5. **构建**：TypeScript 用 esbuild 打成单文件；页面用 Vite 构建，Vue、路由和组件库打进页面产物，只保留 `theme.css`、`aicode.js` 等宿主基础资源。
 6. **本地门禁**：`node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check`——先做完整清单/包校验（字段、引用文件、上限、重名、路径），再按商店索引 schema 预检条目，全都通过才放行；不联网、不推送。
 7. **真机验证**：侧载到 App 里验证 handler、页面、授权弹窗与权限边界（静态检查替代不了真机 WebView 与 Shizuku 行为）。侧载目录固定是 `~/.aiverse/plugin-dev/<目录名>/`（不是 `~/.aicode/plugin-dev`），并在插件页「开发中」标签里出现；**若该目录不存在、或插件页只有「已安装」「商店」两个标签，说明「开发者侧载」没开——提示用户打开 设置 → 插件 → 右上角 ⚙ 设置，启用「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>`**。静态检查替代不了真机 WebView 与 Shizuku 行为。
 8. **发布**：`plugin_release.ts` 一条命令走完——取令牌（`~/.aiverse/git-credentials`，没有则让用户粘贴）→ 选/建名字含 plugins 的源码仓库 → 推 `<id>/` 源码并补齐工作流 + 打包脚本 → 打 tag `{id}/{version}` 由 Actions 发 Release 资产 `{id}_{version}.zip` → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 跟踪远程校验，报错涉及本插件就改完重跑。产物命名 `{id}_{version}.zip` ≤ 16 MiB；新版本必须递增 `version`；**id 第一段 / `publisher` 不能是官方保留的 `aiverse`**。

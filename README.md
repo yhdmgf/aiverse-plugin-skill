@@ -10,7 +10,7 @@
 - **执行后端与工作流**：`executionBackends`（二进制文件流、execStream/execHealth、终端、工作区）与 `workflows`（SDK 异步生成器、二进制流、recentMessages、全部附件读取、压缩与标题）的清单字段与进程协议。
 - **外部会话源与主题包**：旧版 `sessionSources` 与新版 `sessions`（`sessions.invoke`）双协议、主题包 JSON 规格（`contributes.themes`）与槽位选择。
 - **宿主 API 对照**：106 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层）。
-- **页面桥与槽位**：`/__aicode/*` 资产、CSP、14 个挂载点、抽屉高度、主题变量、`aicode.*` 调用表。
+- **页面桥与槽位**：`/__aicode/aicode.js` 页面桥、CSP、14 个挂载点、抽屉高度、主题变量、`aicode.*` 调用表；Vue 页面自行打包 `vue`、`vue-router` 和 `@jieapi/plugin-sdk/ui`。
 - **Hook 开发**：34 个事件、三种模式、载荷字段、transform 改写语义、`chat.message.display` 展示替换与授权、备份与还原流程。
 - **交付产物**：清单 SHA-256、构建与商店发布检查清单。
 - **发布流水线**：取令牌（`~/.aiverse/git-credentials`）→ 选/建源码仓库 → 推源码并补齐工作流与打包脚本 → tag 触发 Actions 发 Release 资产 → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 跟踪 CI 并区分「本插件报错」与「无关报错」。
@@ -35,7 +35,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 1. **定能力**：先决定用 Skill、工具、页面还是 Hook，避免为了一个按钮引入常驻进程。
 2. **写清单**：从最小 `plugin.json` 起步，`pluginApi` 写 `^1.1.0`。
 3. **实现运行时**：单文件入口 + `handlers` 表，返回 `{ content, message }`。
-4. **做页面**（可选）：引 `/__aicode/aicode.js`，用主题变量与宿主样式类。
+4. **做页面**（可选）：用 `npm create aicode-plugin@latest` 脚手架，引 `/__aicode/aicode.js`，Vue、vue-router 与 `@jieapi/plugin-sdk/ui` 随项目打包。
 5. **加 Hook**（可选）：优先 observe；只有确实要改写才用 transform。
 6. **本地门禁**：`node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check` 通过（清单字段、引用文件、包结构、重名与大小 + 商店索引预检）。
 7. **真机侧载**：项目放到 `~/.aiverse/plugin-dev/<dir>/`，在插件页「开发中」标签安装并启用。看不到「开发中」标签或目录不存在时，提示用户打开 设置 → 插件 → 右上角 ⚙ 设置 → 开启「开发者侧载」，再建目录。

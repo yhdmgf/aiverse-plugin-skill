@@ -37,7 +37,7 @@ const router = createRouter({ history: createWebHashHistory(), routes: [] });
 createApp(App).use(AicodeUI).use(router).mount('#app');
 ```
 
-宿主暴露 `window.aicode`，并提供同对象别名 `window.aiverse`。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。源码里 `PluginWebBridge` 实际分发 **95 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 处理 `overlay.self` 等；官网标题写「100 个分支」是含前端别名 / 封装的口径。
+宿主暴露 `window.aicode`。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。源码里 `PluginWebBridge` 实际分发 **95 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 处理 `overlay.self` 等；官网标题写「100 个分支」是含前端别名 / 封装的口径。
 
 ```js
 const ctx = await aicode.context();

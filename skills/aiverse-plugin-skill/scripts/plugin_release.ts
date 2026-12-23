@@ -684,6 +684,10 @@ class Validator {
 			this.invalid("id", "格式为 `发布者.插件名`，两段各不超过 32 字符");
 			return null;
 		}
+		if (value.startsWith("dev-")) {
+			this.invalid("id", "不能以 `dev-` 开头；开发模式由宿主在记录 ID 前自动加前缀");
+			return null;
+		}
 		return value;
 	}
 

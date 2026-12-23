@@ -2,6 +2,14 @@
 
 ## 一、构建运行时
 
+推荐用官方脚手架创建 TypeScript + Vue 项目：
+
+```bash
+npm create aicode-plugin@latest my-plugin -- --id community.demo-kit --name "Demo Kit"
+```
+
+脚手架使用 `create-aicode-plugin` 内置模板，生成 `runtime.entry: dist/main.js`、`configPage` / `uiEntries[].page: dist/pages/index.html`，依赖 `@jieapi/plugin-sdk ^0.3.0`、Vue 3、vue-router 与 `@jieapi/plugin-sdk/ui`，页面与组件库随项目打包；`--no-pages` 可省略页面示例。生成的 `plugin.json` 已把 `id`、`publisher`、`name` 填好，`repository` 与 `description` 仍需自己核对。
+
 宿主按 `runtime.entry` 加载入口，进程里只有 Node 内置模块 + 声明过的依赖。入口必须是单文件可加载的 JS（ESM 或 CJS 均可，宿主按扩展名与 `"type"` 解析）。用 esbuild 打成单文件最简单：
 
 ```bash
@@ -61,16 +69,17 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 2. **目录不存在，或插件页没有「开发中」标签** → 不要自己猜路径、也不要改用 `~/.aicode/plugin-dev`；直接提示用户：
    > 打开 设置 → 插件 → 右上角 ⚙ 设置，打开「开发者侧载」开关；然后在终端执行 `mkdir -p ~/.aiverse/plugin-dev/<项目目录>`（或把项目放到这个目录）。
 3. 目录已在但没有项目 → 把项目目录放进去，每个子目录根部要有 `plugin.json`。
-4. 已有项目但没装 → 进「开发中」→ 点项目进详情 → 「安装」→ 预览确认 → 启用。
+4. 已有项目但没启用 → 进「开发中」→ 打开项目右侧的开关；插件会从开发目录直接登记并启用，不再走 zip 安装预览。
 
-### 目录内项目的识别与重载
+### 开发模式行为
 
-- 扫描规则：`~/.aiverse/plugin-dev` 下**每个子目录**算一个项目；子目录里有 `plugin.json` 且能解析，才显示名称 / ID / 版本，否则标「清单无效」。
-- 「安装」不是直接拷贝：宿主先把项目目录打成临时 zip（`PluginDevPackageBuilder`），再走和普通 zip 完全相同的 `preview` 校验与预览确认流程；打包会跳过 `.git`、`node_modules`、`.venv`、`__pycache__`、`.idea`，并沿用安装器同一份限额（2000 文件、单文件 32 MiB、解压总量 128 MiB，超出直接报错）。
-- 开启期间宿主递归监听该目录（500 ms 防抖）。只有**已安装**的项目才会自动重新打包替换：当已装版本与目录清单版本不一致，或任一文件修改时间晚于上次加载基线时触发；未安装的项目改动只刷新列表，不会自动安装。重装成功会派发 `plugin.installed`。
-- 下拉「开发中」列表 = 手动重扫；在详情里点「重载」可强制重打包。
-- 「删除开发项目」只删 `~/.aiverse/plugin-dev/<项目>` 里的源码，不影响已安装插件；已安装版本仍要从插件列表里卸载。
-- 侧载项目不参与在线更新；改完源码不用手动重新导入，保存即热重载（已安装的前提下）。
+- **独立环境**：开发版记录 ID 自动加 `dev-` 前缀（例如 `community.demo-kit` 的开发版是 `dev-community.demo-kit`），有自己的数据目录，不会替换或影响同 ID 的已安装插件，两者的工具可同时启用；开发版只在「开发中」显示，点进详情是与已安装插件相同的管理页，顶部多「重载」按钮。清单里的 `id` 仍写裸 ID，不能自己写 `dev-` 前缀。
+- **开启流程**：打开开关 → 读取开发目录清单登记 → 在项目目录执行 `npm install --no-audit --no-fund` → `package.json` 有 `build` 脚本时执行 `npm run build`（本地页面开发服务器可用时带 `AICODE_SKIP_PAGE_BUILD=1` 跳过页面构建）→ 重载插件并对齐页面开发服务器。任一步失败开关开启失败并显示错误；关闭开关只停用，不删源码。
+- **依赖**：开发版直接使用项目目录里已有的 `node_modules` / `.venv`，详情页没有「准备依赖」按钮（Python 项目需自行在项目目录准备 `.venv`）。主题包插件不能登记开发版（返回 `THEME_DEV_UNSUPPORTED`）。
+- **保存与重载**：开启期间递归监听开发目录（500 ms 防抖），已登记项目保存源码后自动重读清单、按需执行项目的 `build` 脚本并重载；未登记项目只刷新列表，不会自动启用。下拉「开发中」列表会手动重扫并触发同样的检查；详情页「重载」也可手动触发。
+- **页面热更新**：仅在本地容器且项目存在 `src/pages/*.html` 时，宿主启动 Vite 页面开发服务器（`http://127.0.0.1:<端口>`，端口自动避让），WebView 直接加载未编译的页面源码并支持热更新；桥放行该来源，`/__aicode/` 宿主资源仍由宿主虚拟域提供。远程 SSH 模式不启动页面开发服务器，页面使用构建产物，修改后需等待自动构建完成再重载。
+- **删除开发项目**：停页面开发服务器、注销开发版记录并删除开发目录源码，不影响同 ID 的已安装插件。
+- 侧载项目不参与在线更新。
 - `~/.aiverse/plugin-dev` 是受保护的根路径：插件通过 `host.fs.*` 不能删除或整体覆盖这个目录本身，但可以操作它的子路径。
 
 > SSH 模式下 `host.fs.*` 与终端指向远端，但侧载扫描的 `PluginManager.devDir` 仍是宿主本机这个目录；开发期请用本地容器模式侧载。

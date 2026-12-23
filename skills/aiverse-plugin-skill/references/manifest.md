@@ -51,7 +51,7 @@
   - 两段各 ≤ 32 字符；允许 Unicode 字母，所以第二段可以用中文。
   - 第一段受 `publisher` 约束，实际只能是小写 ASCII。
   - 要上商店的话再收紧一档：商店索引 schema 只收全小写的 `^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$`，且第一段不能是官方保留的 `aiverse`（详见 [publish.md](publish.md)）。
-  - `id` 同时是安装目录名；`aicode.*` 为官方保留。
+  - `id` 同时是安装目录名；`aicode.*` 为官方保留；清单 `id` 不能以 `dev-` 开头（开发模式由宿主在记录 ID 前自动加 `dev-`，清单本身仍写裸 ID）。
 - `publisher`：`^[a-z][a-z0-9-]{0,31}$`，且必须与 `id` 第一段完全一致。
 
 ### version 与版本范围
@@ -398,6 +398,9 @@
 | `FILE_MISSING` | 清单引用的文件不存在或逃出插件目录 |
 | `CONTENT_INVALID` | 文件过大、JSON 结构不对、技能正文为空、子代理绑定了模型、主题包 JSON / 资产非法或缺失 |
 | `REPOSITORY_MISMATCH` | 商店安装时清单 `repository` 与索引条目不一致 |
+| `THEME_DEV_UNSUPPORTED` | 主题包插件不能在开发模式下登记 |
+| `DEV_DEPENDENCIES_MISSING` | 开发项目声明的依赖尚未在项目目录安装 |
+| `DEV_BUILD_FAILED` | 开发项目自动构建失败 |
 
 ## 安装流程
 

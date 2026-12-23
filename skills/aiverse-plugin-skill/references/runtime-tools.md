@@ -1,6 +1,6 @@
 # 运行时、JSON-RPC 与工具
 
-插件的业务进程由 `runtime` 启动，工作目录是插件安装目录。宿主与进程之间默认用 **stdin / stdout 单行 JSON-RPC 2.0** 通信，一行一条，不能跨行；进程启动后若握手成功会切到本机 **二进制 IPC socket**（帧协议、流式与上传见 [binary-ipc.md](binary-ipc.md)），不可用时自动回退 NDJSON。TS 项目通常用 `@jieapi/plugin-sdk`（包版本仍是 `^0.2.0`，但源码已更新并放行全部 7 种方法；`pluginApi` 对应 `^1.1.0`）封装。
+插件的业务进程由 `runtime` 启动，工作目录是插件安装目录。宿主与进程之间默认用 **stdin / stdout 单行 JSON-RPC 2.0** 通信，一行一条，不能跨行；进程启动后若握手成功会切到本机 **二进制 IPC socket**（帧协议、流式与上传见 [binary-ipc.md](binary-ipc.md)），不可用时自动回退 NDJSON。TS 项目通常用 `@jieapi/plugin-sdk`（包版本 `^0.3.0`，已放行全部 7 种 invoke 方法；`pluginApi` 对应 `^1.1.0`）封装。
 
 ## 启动方式
 
@@ -267,5 +267,5 @@ TypeScript 插件可直接用 SDK 导出的 `Card` 构建器（`Card.build(body,
 
 - 运行时打成单文件（esbuild，CommonJS，目标 Node 12 即可），`dist/main.js` 与清单入口一致。
 - 页面由 Vite 产出 HTML + 资源；若 HTML 内联全部 JS/CSS，包最小、路径问题最少。
-- `node_modules`、`.venv` 由依赖缓存链接进插件目录供运行进程引用（可能是指向 `dependencies/` 缓存的符号链接），**不要打进发布 zip**；侧载打包会跳过它们。
+- `node_modules`、`.venv` 由依赖缓存链接进插件目录供运行进程引用（可能是指向 `dependencies/` 缓存的符号链接），**不要打进发布 zip**；打包会跳过它们。开发模式不打包，直接使用开发目录里已有的 `node_modules` / `.venv`（没有「准备依赖」按钮）。
 - TypeScript 只影响开发；宿主只加载构建产物，源码写错类型不会在安装时提示。

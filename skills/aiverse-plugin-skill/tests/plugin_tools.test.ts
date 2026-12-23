@@ -114,6 +114,13 @@ test("id 与 publisher 必须匹配", () => {
 	const result = lintManifest(manifest);
 	assert.equal(result.manifest, null);
 	assert.ok(result.errors.some((issue) => issue.path === "publisher"));
+
+	const devId = baseManifest();
+	devId.id = "dev-demo.hello";
+	devId.publisher = "dev-demo";
+	const devResult = lintManifest(devId);
+	assert.equal(devResult.manifest, null);
+	assert.ok(devResult.errors.some((issue) => issue.path === "id" && /dev-/.test(issue.message)));
 });
 
 test("未知顶层字段与未知贡献类型被拒绝", () => {

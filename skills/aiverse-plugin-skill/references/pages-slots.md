@@ -56,7 +56,7 @@ aicode.events.on((event) => console.log(event.name, event.payload));
 | `markdown/` | Markdown 渲染资源（存量页面兼容；新页面建议用 `@jieapi/plugin-sdk/ui`） |
 
 > [!IMPORTANT]
-> `vue.global.prod.js`、`vue-router.global.prod.js`、`aicode-ui-vue.js`、`ui.css` 只用于兼容旧插件。新插件不要引用这些宿主内置资产；1.16 起上游将移除 App 内置 Vue，依赖它们的旧页面会无法正常显示。请改为项目内引入 `vue`、`vue-router`、`@jieapi/plugin-sdk/ui` 并随插件打包。
+> `vue.global.prod.js`、`vue-router.global.prod.js`、`aicode-ui-vue.js`、`ui.css` 只用于兼容旧插件。新插件不要引用这些宿主内置资产；1.0.8 起上游将移除 App 内置 Vue，依赖它们的旧页面会无法正常显示。请改为项目内引入 `vue`、`vue-router`、`@jieapi/plugin-sdk/ui` 并随插件打包。
 
 样式类名与 App 设置页对齐：`.aicode-page`（无内边距）、`.aicode-page-header` / `.aicode-page-title`（吸顶 64 高，标题 22）、`.aicode-group` / `.aicode-group-header`、`.aicode-card`（圆角 14）、`.aicode-row`、`.aicode-markdown`、`.aicode-field` / `.aicode-input` / `.aicode-textarea`（触控目标 ≥ 44）。使用 Vue 时，这些样式由 `@jieapi/plugin-sdk/ui.css` 随项目打包；纯静态页面不要引用宿主 `/__aicode/ui.css`，需要的样式请写进插件自己的 CSS。
 

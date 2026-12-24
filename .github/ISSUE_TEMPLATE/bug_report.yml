@@ -12,7 +12,7 @@ body:
     attributes:
       label: 涉及的版本或提交
       description: 例如 main 分支最新提交、Skill 版本或 AiVerse 版本
-      placeholder: main / 0.4.0 / AiVerse 提交 SHA
+      placeholder: main / 0.4.1 / AiVerse 提交 SHA
   - type: textarea
     id: what-happened
     attributes:

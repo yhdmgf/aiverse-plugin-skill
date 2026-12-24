@@ -1,0 +1,52 @@
+name: Bug report
+description: 报告 Skill 文档、脚本或校验工具的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请尽量提供可复现的信息。
+  - type: input
+    id: version
+    attributes:
+      label: 涉及的版本或提交
+      description: 例如 main 分支最新提交、Skill 版本或 AiVerse 版本
+      placeholder: main / 0.3.0 / AiVerse 提交 SHA
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 实际发生了什么？
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      description: 你期望它应该怎样？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 请给出命令、输入文件或最小复现仓库
+      placeholder: |
+        1. 运行 ...
+        2. 打开 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 粘贴相关报错、终端输出或截图
+      render: shell
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      description: Node.js 版本、操作系统、AiVerse 版本等
+      placeholder: Node 22.18 / macOS / Android 14

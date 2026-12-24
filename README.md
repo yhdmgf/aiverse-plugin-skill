@@ -103,3 +103,7 @@ node --test tests/*.test.ts
 - [TypeScript + Vue 开发与构建](https://www.aivapp.cn/advanced/plugin/source-build)
 - [SDK 与示例插件](https://www.aivapp.cn/advanced/plugin/sdk)
 - [插件索引仓库](https://github.com/yhdmgf/aiverseRules)
+
+## 许可证
+
+本项目采用 [GPL-3.0](LICENSE) 许可证。

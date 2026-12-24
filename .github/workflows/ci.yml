@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node 22.18+
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Show Node version
+        run: node --version
+
+      - name: Run tests
+        working-directory: skills/aiverse-plugin-skill
+        run: node --test tests/*.test.ts
+
+      - name: Validate fixture package
+        run: node skills/aiverse-plugin-skill/scripts/plugin_release.ts skills/aiverse-plugin-skill/tests/fixtures/hello --check

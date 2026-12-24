@@ -1,9 +1,21 @@
 {
   "name": "aiverse-plugin-skill-tools",
+  "version": "0.3.0",
   "private": true,
+  "description": "AiVerse 插件开发 Skill 与发布校验工具",
+  "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
     "node": ">=22.18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yhdmgf/aiverse-plugin-skill.git",
+    "directory": "skills/aiverse-plugin-skill"
+  },
+  "homepage": "https://github.com/yhdmgf/aiverse-plugin-skill#readme",
+  "bugs": {
+    "url": "https://github.com/yhdmgf/aiverse-plugin-skill/issues"
   },
   "scripts": {
     "test": "node --test tests/*.test.ts"

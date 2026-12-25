@@ -38,7 +38,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 4. **做页面**（可选）：用 `npm create aicode-plugin@latest` 脚手架，引 `/__aicode/aicode.js`，Vue、vue-router 与 `@jieapi/plugin-sdk/ui` 随项目打包。
 5. **加 Hook**（可选）：优先 observe；只有确实要改写才用 transform。
 6. **本地门禁**：`node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check` 通过（清单字段、引用文件、包结构、重名与大小 + 商店索引预检）。
-7. **真机侧载**：项目放到 `~/.aiverse/plugin-dev/<dir>/`，在插件页「开发中」标签打开项目开关即登记并启用（独立 `dev-` 前缀 ID，不替换已安装版本；保存自动构建重载，本地页面热更新）。看不到「开发中」标签或目录不存在时，提示用户打开 设置 → 插件 → 右上角 ⚙ 设置 → 开启「开发者侧载」，再建目录。
+7. **真机侧载**：项目放到 `~/.aiverse/plugin-dev/<dir>/`，在插件页「开发中」标签打开项目开关即登记并启用（独立 `dev-` 前缀 ID，不替换已安装版本；登记后「开发中」与「已安装」共享同一个启停开关并接管同 ID 正式插件展示；保存自动构建重载，本地页面热更新）。看不到「开发中」标签或目录不存在时，提示用户打开 设置 → 插件 → 右上角 ⚙ 设置 → 开启「开发者侧载」，再建目录。
 8. **发布**：`node scripts/plugin_release.ts ./my-plugin --check` 过门禁后，去掉 `--check` 走完整流水线：推源码 → Actions 发 Release 资产 → 向 `yhdmgf/aiverseRules` 提仅改 `index.json` 的单插件 PR → 等远程校验。
 
 ## 安装

@@ -86,7 +86,7 @@ main {
 | `aicode.sheet.setHeight(ratio)` | 仅 `presentation: "sheet"`：上报内容高度（相对屏幕 0..1），宿主收敛抽屉 |
 | `aicode.fs.watch(path, options?, handler)` | 订阅工作区文件变更；`handler(change)` 收到 `fs.changed` 事件 payload；返回 `Promise<unsubscribe>`（页面关闭也会自动取消）。`options` 可带 `recursive`、`contextKey`；内部会调用 `fs.unwatch({subscriptionId})`；每页最多 16 个订阅（超限 `TOO_MANY_WATCHES`），ID 须匹配 `^[A-Za-z0-9_-]{1,64}$` 且唯一（否则 `PARAM_INVALID`），页面已关闭 `PAGE_CLOSED`；失败回调 `{subscriptionId, path, error:{code, message}}`（兜底 `WATCH_FAILED`） |
 | `aicode.applyTheme(variables)` | 把主题变量写到根元素 |
-| `aicode.style.getTokens()` / `setTokens(...)` / `clearTokens()` | 读取 / 覆盖 / 清空 `styleTokens` 运行时令牌（对应桥 `style.*`） |
+| `aicode.style.getTokens()` / `setTokens(...)` / `clearTokens()` | 读取 / 覆盖 / 清空 `styleTokens` 运行时令牌（对应桥 `style.*`）；字段同 `styleTokens` 的 22 个字段，含 `userBubbleStyle` / `assistantBubbleStyle`（9 个样式 id）；非法字段或样式 id reject `PARAM_INVALID` |
 
 动作入口的上下文：`files.tree.menu` 带 `path` / `isDirectory`；`editor.selection.menu` 还带编辑器结构化字段（见下节）。页面 `aicode.context()` 返回的字段集合未变。
 

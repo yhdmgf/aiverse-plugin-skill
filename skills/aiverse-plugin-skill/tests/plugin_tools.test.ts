@@ -190,6 +190,22 @@ test("样式令牌范围与颜色格式", () => {
 	assert.equal(lintManifest(okManifest).errors.length, 0);
 });
 
+test("样式令牌：气泡样式只接受 9 个固定 id", () => {
+	const ok = baseManifest();
+	ok.styleTokens = { userBubbleStyle: "comic", assistantBubbleStyle: "no_bubble" };
+	const okResult = lintManifest(ok);
+	assert.equal(okResult.errors.length, 0, JSON.stringify(okResult.errors));
+	assert.equal((okResult.manifest!.styleTokens as any).userBubbleStyle, "comic");
+	assert.equal((okResult.manifest!.styleTokens as any).assistantBubbleStyle, "no_bubble");
+
+	const bad = baseManifest();
+	bad.styleTokens = { userBubbleStyle: "bogus", assistantBubbleStyle: 1 as any };
+	const badResult = lintManifest(bad);
+	assert.equal(badResult.errors.filter((issue) => issue.code === "FIELD_INVALID").length, 2);
+	assert.ok(badResult.errors.some((issue) => issue.path === "styleTokens.userBubbleStyle"));
+	assert.ok(badResult.errors.some((issue) => issue.path === "styleTokens.assistantBubbleStyle"));
+});
+
 test("图标只接受 png / webp 与内置名", () => {
 	const manifest = baseManifest();
 	manifest.icon = "assets/icon.svg";
@@ -599,6 +615,75 @@ test("dashboards：校验数量、字段与刷新时机，并强制 runtime", ()
 		id: `d${i}`, handler: "dashboard.render",
 	}));
 	assert.ok(lintManifest(tooMany).errors.some((e) => e.code === "FIELD_INVALID" && e.path === "contributes.dashboards"));
+});
+
+test("modes：可无 runtime 声明，校验字段、默认值、唯一性与提示词文件", () => {
+	const ok = baseManifest();
+	delete ok.runtime;
+	ok.contributes = {
+		modes: [
+			{
+				id: "review",
+				name: { default: "Code Review", "zh-CN": "代码审查" },
+				description: "Read-only review.",
+				icon: "shield",
+				baseMode: "plan",
+				prompt: "content/review.md",
+				toolsAllow: ["readFile", "search"],
+				toolsDeny: ["writeFile"],
+			},
+		],
+	};
+	const okResult = lintManifest(ok);
+	assert.equal(okResult.errors.length, 0, JSON.stringify(okResult.errors));
+	const mode = (okResult.manifest!.contributes as any).modes[0];
+	assert.equal(mode.id, "review");
+	assert.equal(mode.baseMode, "plan");
+	assert.equal(mode.prompt, "content/review.md");
+	assert.deepEqual(mode.toolsAllow, ["readFile", "search"]);
+
+	const dir = writePlugin(ok, { "content/review.md": "Review carefully." });
+	const pkg = lintPlugin(dir);
+	assert.equal(pkg.ok, true, JSON.stringify(pkg.errors));
+
+	const blankDir = writePlugin(ok, { "content/review.md": "  \n" });
+	const blank = lintPlugin(blankDir);
+	assert.ok(blank.errors.some((issue) => issue.code === "CONTENT_INVALID" && issue.path === "content/review.md"));
+
+	const auto = baseManifest();
+	delete auto.runtime;
+	auto.contributes = { modes: [{ id: "autoish", name: "Autoish", baseMode: "auto" }] };
+	assert.ok(lintManifest(auto).errors.some((issue) => issue.path === "contributes.modes[0].baseMode"));
+
+	const badField = baseManifest();
+	delete badField.runtime;
+	badField.contributes = { modes: [{ id: "review", name: "Review", bogus: true }] };
+	assert.ok(lintManifest(badField).errors.some((issue) => issue.code === "UNSUPPORTED_FIELD"));
+
+	const duplicate = baseManifest();
+	delete duplicate.runtime;
+	duplicate.contributes = {
+		modes: [
+			{ id: "review", name: "One" },
+			{ id: "review", name: "Two" },
+		],
+	};
+	assert.ok(lintManifest(duplicate).errors.some((issue) => issue.code === "DUPLICATE_ID"));
+
+	const tooMany = baseManifest();
+	delete tooMany.runtime;
+	tooMany.contributes = {
+		modes: Array.from({ length: 17 }, (_, index) => ({ id: `m${index}`, name: `Mode ${index}` })),
+	};
+	assert.ok(lintManifest(tooMany).errors.some((issue) => issue.code === "FIELD_INVALID" && issue.path === "contributes.modes"));
+
+	const mixed = baseManifest();
+	delete mixed.runtime;
+	mixed.contributes = {
+		themes: [{ id: "midnight", file: "themes/midnight.json" }],
+		modes: [{ id: "review", name: "Review" }],
+	};
+	assert.ok(lintManifest(mixed).errors.some((issue) => issue.code === "UNSUPPORTED_CONTRIBUTION" && issue.path === "contributes.modes"));
 });
 
 test("uiEntries：chat.input.toolbar 只接受 handler，且计入 14 个槽位", () => {

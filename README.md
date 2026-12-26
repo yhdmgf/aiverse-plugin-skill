@@ -1,10 +1,10 @@
 # AiVerse Plugin Skill
 
-面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、24 类贡献、14 个 UI 槽位、34 个 Hook、106 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流与自定义面板），配套零依赖的发布流水线工具（内置清单与索引校验）。
+面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个 UI 槽位、34 个 Hook、106 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板与自定义工作模式），配套零依赖的发布流水线工具（内置清单与索引校验）。
 
 ## 功能特性
 
-- **清单全量校验**（`--check` 内置）：复刻宿主 `PluginManifestParser`，校验 15 个顶层字段、`id` / `publisher` 规则、严格 semver 与 `pluginApi` 范围、24 类贡献（含 `sessions` / `themes` / `executionBackends` / `workflows` / `dashboards`）、槽位组合、Hook 模式、`styleTokens` 范围与颜色、主题包规格与资产、引用文件存在与大小。
+- **清单全量校验**（`--check` 内置）：复刻宿主 `PluginManifestParser`，校验 15 个顶层字段、`id` / `publisher` 规则、严格 semver 与 `pluginApi` 范围、25 类贡献（含 `sessions` / `themes` / `executionBackends` / `workflows` / `dashboards` / `modes`）、槽位组合、Hook 模式、`styleTokens` 范围、颜色与气泡样式、主题包规格与资产、引用文件存在与大小。
 - **包审计**（`--check` 内置）：检查 zip 体积、文件数、单文件与解压总量、路径层级、重复文件（含大小写）、声明文件单文件上限。
 - **运行时协议说明**：stdio 单行 JSON-RPC 2.0 + 二进制 IPC（握手、帧格式、流式/上传、NDJSON 回退）、7 种 invoke 下发方法（含 `dashboard.invoke` / `sessions.invoke`）、自定义面板按需显示与工具栏弹层同步刷新、Adaptive Card 排版与 SDK `Card` 构建器、依赖缓存、并发 8、超时与熔断规则。
 - **执行后端与工作流**：`executionBackends`（二进制文件流、execStream/execHealth、终端、工作区）与 `workflows`（SDK 异步生成器、二进制流、recentMessages、全部附件读取、压缩与标题）的清单字段与进程协议。
@@ -28,7 +28,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
   --repo <owner>/<repo> --tags tool
 ```
 
-- `plugin_release.ts`：唯一的命令行工具。`--check` 先在本地做两步——① 完整清单/包校验（复刻宿主 `PluginManifestParser`：字段、`id`/`publisher`、semver 与 `pluginApi` 范围、24 类贡献、槽位、Hook、`styleTokens`、主题包与引用文件、包内重名），② 商店索引预检（小写 ASCII id、`publisher` = id 首段、拒绝保留作者 `aiverse`、标签枚举、`min_plugin_api_version`）；然后才进入联网发布：从 App 的 `git-credentials` 读令牌 → 选/建源码仓库 → 推 `<id>/` 源码并补齐 Release 工作流与打包脚本 → 打 tag `{id}/{version}` 等 Release 资产 `{id}_{version}.zip` → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 轮询 CI。`--dry-run` 只打印步骤，`--json` 输出机器可读报告。
+- `plugin_release.ts`：唯一的命令行工具。`--check` 先在本地做两步——① 完整清单/包校验（复刻宿主 `PluginManifestParser`：字段、`id`/`publisher`、semver 与 `pluginApi` 范围、25 类贡献、槽位、Hook、`styleTokens`、主题包与引用文件、包内重名），② 商店索引预检（小写 ASCII id、`publisher` = id 首段、拒绝保留作者 `aiverse`、标签枚举、`min_plugin_api_version`）；然后才进入联网发布：从 App 的 `git-credentials` 读令牌 → 选/建源码仓库 → 推 `<id>/` 源码并补齐 Release 工作流与打包脚本 → 打 tag `{id}/{version}` 等 Release 资产 `{id}_{version}.zip` → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 轮询 CI。`--dry-run` 只打印步骤，`--json` 输出机器可读报告。
 
 ## 推荐工作流
 

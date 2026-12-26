@@ -133,6 +133,7 @@ const CONTRIBUTION_KEYS = new Set([
 	"workspaceTools",
 	"uiEntries",
 	"dashboards",
+	"modes",
 	"tools",
 	"hooks",
 	"mcp",
@@ -174,6 +175,10 @@ const UI_ENTRY_KEYS = new Set([
 const UI_ENTRY_WHEN_KEYS = new Set(["extensions", "filenames"]);
 const DASHBOARD_REFRESH_REASONS = new Set(["session", "llm", "done", "manual", "button"]);
 const WORKSPACE_TOOL_KEYS = new Set(["id", "title", "description", "icon", "category", "pageFile"]);
+const MODE_KEYS = new Set(["id", "name", "description", "icon", "baseMode", "prompt", "toolsAllow", "toolsDeny"]);
+const MODE_BASE_MODES = new Set(["build", "plan", "expert"]);
+const MAX_MODES = 16;
+const MAX_MODE_TOOLS = 64;
 const SESSION_SOURCE_KEYS = new Set(["id", "title", "handlers"]);
 const SESSIONS_KEYS = new Set(["id", "title", "description", "handlers"]);
 const SESSIONS_HANDLER_KEYS = new Set([
@@ -235,6 +240,18 @@ const STYLE_TOKEN_COLORS = new Set([
 	"drawerColor",
 	"drawerTextColor",
 	"iconColor",
+]);
+
+const STYLE_TOKEN_BUBBLE_STYLES = new Set([
+	"no_bubble",
+	"classic_outline",
+	"soft_shadow",
+	"minimal_white",
+	"dark_mode",
+	"comic",
+	"fresh_green",
+	"heartbeat",
+	"original",
 ]);
 
 const SEMANTIC_COLORS = new Set([
@@ -327,6 +344,7 @@ const THEME_FORBIDDEN_CONTRIBUTIONS = [
 	"workspaceTools",
 	"uiEntries",
 	"dashboards",
+	"modes",
 	"tools",
 	"hooks",
 	"mcp",
@@ -1004,6 +1022,8 @@ class Validator {
 		if (uiEntries) contributes.uiEntries = uiEntries;
 		const dashboards = this.readDashboards(value.dashboards);
 		if (dashboards) contributes.dashboards = dashboards;
+		const modes = this.readModes(value.modes);
+		if (modes) contributes.modes = modes;
 		const workspaceTools = this.readWorkspaceTools(value.workspaceTools);
 		if (workspaceTools) contributes.workspaceTools = workspaceTools;
 		const sessionSources = this.readSessionSources(value.sessionSources);
@@ -1523,6 +1543,129 @@ class Validator {
 			}
 		});
 		return ok ? result : null;
+	}
+
+	readModes(value: unknown): Record<string, unknown>[] | null {
+		if (value === undefined) return [];
+		if (!Array.isArray(value)) {
+			this.invalid("contributes.modes", "必须是数组");
+			return null;
+		}
+		if (value.length > MAX_MODES) {
+			this.invalid("contributes.modes", `最多 ${MAX_MODES} 项`);
+			return null;
+		}
+		const result: Record<string, unknown>[] = [];
+		const seen = new Set<string>();
+		let ok = true;
+		value.forEach((item, index) => {
+			const itemPath = `contributes.modes[${index}]`;
+			if (!lintIsObject(item)) {
+				this.invalid(itemPath);
+				ok = false;
+				return;
+			}
+			this.rejectUnknownKeys(item, MODE_KEYS, itemPath);
+			const id = typeof item.id === "string" && LOCAL_ID.test(item.id) ? item.id : null;
+			if (!id) {
+				this.invalid(`${itemPath}.id`);
+				ok = false;
+			}
+			const name =
+				item.name === undefined ? null : this.readLocalized(item.name, `${itemPath}.name`, MAX_NAME);
+			if (item.name === undefined) this.missing(`${itemPath}.name`);
+			if (!name || !name.ok) {
+				if (item.name !== undefined) this.invalid(`${itemPath}.name`);
+				ok = false;
+			}
+			const description =
+				item.description === undefined
+					? { ok: true as const, value: "" }
+					: this.readLocalized(item.description, `${itemPath}.description`, MAX_DESCRIPTION, true);
+			if (!description.ok) {
+				this.invalid(`${itemPath}.description`);
+				ok = false;
+			}
+			const iconRaw = typeof item.icon === "string" ? item.icon.trim() : item.icon === undefined ? "sliders" : null;
+			if (!iconRaw || !BUILTIN_ICON.test(iconRaw)) {
+				this.invalid(`${itemPath}.icon`, "内置图标名需匹配 ^[a-z][a-z0-9-]{0,31}$");
+				ok = false;
+			}
+			const baseModeRaw =
+				item.baseMode === undefined
+					? "build"
+					: typeof item.baseMode === "string"
+						? item.baseMode.trim().toLowerCase()
+						: null;
+			if (!baseModeRaw || !MODE_BASE_MODES.has(baseModeRaw)) {
+				this.invalid(`${itemPath}.baseMode`, "只能是 build / plan / expert（不能为 auto）");
+				ok = false;
+			}
+			let prompt: string | undefined;
+			if (item.prompt !== undefined) {
+				const rawPrompt = typeof item.prompt === "string" ? item.prompt.trim() : "";
+				if (!rawPrompt || !isSafeRelativePath(rawPrompt) || !/\.md$/i.test(rawPrompt)) {
+					this.invalid(`${itemPath}.prompt`, "必须是包内 .md 的相对路径");
+					ok = false;
+				} else {
+					prompt = rawPrompt;
+				}
+			}
+			const allow = this.readModeToolList(item.toolsAllow, `${itemPath}.toolsAllow`);
+			const deny = this.readModeToolList(item.toolsDeny, `${itemPath}.toolsDeny`);
+			if (!allow || !deny) ok = false;
+			if (id && seen.has(id)) {
+				this.err("DUPLICATE_ID", `contributes.modes.${id}`, "同一类型内 id 重复");
+				ok = false;
+			}
+			if (
+				ok &&
+				id &&
+				name?.ok &&
+				description.ok &&
+				iconRaw &&
+				baseModeRaw &&
+				allow &&
+				deny
+			) {
+				seen.add(id);
+				result.push({
+					id,
+					name: name.value,
+					...(description.value !== "" ? { description: description.value } : {}),
+					...(iconRaw !== "sliders" ? { icon: iconRaw } : {}),
+					...(baseModeRaw !== "build" ? { baseMode: baseModeRaw } : {}),
+					...(prompt ? { prompt } : {}),
+					...(allow.length ? { toolsAllow: allow } : {}),
+					...(deny.length ? { toolsDeny: deny } : {}),
+				});
+			}
+		});
+		return ok ? result : null;
+	}
+
+	readModeToolList(value: unknown, pathValue: string): string[] | null {
+		if (value === undefined) return [];
+		if (!Array.isArray(value)) {
+			this.invalid(pathValue, "必须是数组");
+			return null;
+		}
+		if (value.length > MAX_MODE_TOOLS) {
+			this.invalid(pathValue, `最多 ${MAX_MODE_TOOLS} 项`);
+			return null;
+		}
+		const result = new Set<string>();
+		let ok = true;
+		value.forEach((raw, index) => {
+			const text = typeof raw === "string" ? raw.trim() : "";
+			if (!text || !HANDLER_NAME.test(text)) {
+				this.invalid(`${pathValue}[${index}]`, "工具名需匹配 ^[A-Za-z][A-Za-z0-9_.-]{0,63}$");
+				ok = false;
+				return;
+			}
+			result.add(text);
+		});
+		return ok ? [...result] : null;
 	}
 
 	readPicker(value: unknown, pathValue: string): Record<string, string>[] {
@@ -2655,6 +2798,18 @@ class Validator {
 				}
 				continue;
 			}
+			if (key === "userBubbleStyle" || key === "assistantBubbleStyle") {
+				if (typeof raw !== "string" || !STYLE_TOKEN_BUBBLE_STYLES.has(raw)) {
+					this.invalid(
+						fieldPath,
+						`气泡样式需为 ${[...STYLE_TOKEN_BUBBLE_STYLES].join(" / ")} 之一`,
+					);
+					ok = false;
+				} else {
+					result[key] = raw;
+				}
+				continue;
+			}
 			this.unsupported(fieldPath, "未知样式令牌");
 			ok = false;
 		}
@@ -2693,6 +2848,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 		(Array.isArray(contributes.executionBackends) && contributes.executionBackends.length > 0) ||
 		(Array.isArray(contributes.workflows) && contributes.workflows.length > 0) ||
 		(Array.isArray(contributes.dashboards) && contributes.dashboards.length > 0) ||
+		(Array.isArray(contributes.modes) && contributes.modes.length > 0) ||
 		(Array.isArray(contributes.sessions) && contributes.sessions.length > 0) ||
 		(Array.isArray(contributes.themes) && contributes.themes.length > 0) ||
 		(Array.isArray(contributes.languages) && contributes.languages.length > 0) ||
@@ -2705,7 +2861,7 @@ function addCompatibilityNotes(validator: Validator, manifest: NormalizedManifes
 			"API_RANGE_TOO_LOW",
 			"engines.pluginApi",
 			"使用了 1.1.0 才有的能力，建议把 pluginApi 提到 ^1.1.0",
-			"旧版宿主会把 executionBackends / workflows / dashboards / sessions / themes / languages / completions / languageServers / when 当作未知字段拒绝安装",
+			"旧版宿主会把 executionBackends / workflows / dashboards / modes / sessions / themes / languages / completions / languageServers / when 当作未知字段拒绝安装",
 		);
 	}
 	const hasProvider = Array.isArray(contributes.providers) && contributes.providers.length > 0;
@@ -2754,6 +2910,9 @@ function collectFileRefs(manifest: NormalizedManifest): FileRef[] {
 	}
 	for (const item of contributes.languages ?? []) {
 		refs.push({ path: String(item.grammar), limit: FILE_LIMITS.grammar, kind: "grammar" });
+	}
+	for (const item of contributes.modes ?? []) {
+		if (item.prompt) refs.push({ path: String(item.prompt), limit: FILE_LIMITS.content, kind: "modePrompt" });
 	}
 	for (const item of contributes.workspaceTools ?? []) {
 		refs.push({ path: String(item.pageFile), limit: FILE_LIMITS.workspaceToolPage, kind: "page" });
@@ -3232,6 +3391,23 @@ export function lintPlugin(target: string, options: LintPathOptions = {}): LintR
 						message: `${ref.kind}文件 ${formatBytes(size)}，超过 ${formatBytes(ref.limit)} 上限`,
 					});
 					continue;
+				}
+				if (ref.kind === "modePrompt") {
+					try {
+						if (readFileSync(filePath, "utf8").trim() === "") {
+							errors.push({
+								code: "CONTENT_INVALID",
+								path: ref.path,
+								message: "模式提示词文件不能为空",
+							});
+						}
+					} catch (error) {
+						errors.push({
+							code: "FILE_MISSING",
+							path: ref.path,
+							message: `读取失败：${String(error)}`,
+						});
+					}
 				}
 				if (ref.jsonCheck) checkJsonContent(filePath, ref, dir, errors, warnings);
 			}

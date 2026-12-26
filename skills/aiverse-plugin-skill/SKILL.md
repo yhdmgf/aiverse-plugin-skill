@@ -1,14 +1,14 @@
 ---
 name: aiverse-plugin-skill
 version: 0.4.1
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 97de2ae4 源码：插件开发模式与状态同步、官方脚手架、SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 97de2ae4 源码：插件开发模式与状态同步、官方脚手架、SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode；同步 PR #863 插件自定义模式与 PR #865 气泡样式令牌）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
+适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823；插件自定义模式与气泡样式令牌对应开放 PR #863 / #865）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
 
 ## 模块参考文档
 
@@ -46,14 +46,15 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 | 插件详情里的配置界面 | `configPage` | 否 | 是 |
 | App 外悬浮窗 | `overlay` | 否 | 是 |
 | 编辑器语法、补全、LSP | `languages`、`completions`、`languageServers` | 否 | 否 |
-| 纯外观（配色、圆角、透明度） | `styleTokens` | 否 | 否 |
+| 聊天模式菜单增加插件自定义模式 | `modes` | 否 | 否 |
+| 纯外观（配色、圆角、透明度、气泡样式） | `styleTokens` | 否 | 否 |
 | 整套主题包（应用/图标/终端/编辑器/背景） | `themes` | 否 | 否 |
 | 接本机模型网关（仅静态声明） | `providers` | 否 | 否 |
 | 接本机模型网关（改端口 / 补模型 / Key） | `providers` + 运行时 `host.providers.register` | 是 | 否 |
 
 > [!NOTE]
 > - `contributes` 可以整体省略，例如只写顶层 `styleTokens` 的纯外观插件。
-> - 只要声明了 `tools`、`hooks`、`sessionSources`、`sessions`、`executionBackends`、`workflows`、`dashboards`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`；`themes`、`skills`、`agents`、`mcp`、`styleTokens` 等不需要。
+> - 只要声明了 `tools`、`hooks`、`sessionSources`、`sessions`、`executionBackends`、`workflows`、`dashboards`，或任一 `uiEntries` 带 `handler`，就必须提供 `runtime`；`themes`、`skills`、`agents`、`mcp`、`modes`、`styleTokens` 等不需要。
 > - 宿主对 `contributes` 的键做白名单校验；多余键按 `UNSUPPORTED_CONTRIBUTION` 拒绝安装。
 
 ---
@@ -84,7 +85,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
   --repo <owner>/<repo> --tags tool
 ```
 
-- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、24 类贡献（含 `executionBackends` / `workflows` / `sessions` / `themes` / `dashboards`）、槽位组合、Hook 事件与模式、`styleTokens`、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
+- 清单校验（`--check` 第一步）：白名单字段、`id`/`publisher` 正则、semver 与 `pluginApi` 范围、本地化文本、图标、runtime、25 类贡献（含 `executionBackends` / `workflows` / `sessions` / `themes` / `dashboards` / `modes`）、槽位组合、Hook 事件与模式、`styleTokens`（含 9 个气泡样式 id）、引用文件存在性与大小、包内路径与重名；通过时输出清单 SHA-256。
 - 索引预检（`--check` 第二步）：按商店索引 schema 校验条目——`id` / `author` 只收小写 ASCII、`publisher` = `id` 第一段、**不能以官方保留的 `aiverse` 开头**、`name`/`description` 上限、标签取值、`min_plugin_api_version` 取 `engines.pluginApi` 下界。
 - 令牌：`--token` → `GITHUB_TOKEN` → `~/.aiverse/git-credentials` 的 `github.com` 条目（App「设置 → 密钥与凭证」写入处，Base64+反转混淆）→ 都没有时提示用户粘贴；`repo` + `workflow` 权限即可。
 - 源码仓库：列账号下名字含 `plugins` 的仓库让用户选（也可 `--repo` 指定），没有就新建 `<publisher>-plugins`；仓库结构同 `yhdmgf/aiverse-plugins`（`<id>/` + `.github/workflows/release-plugin.yml` + `scripts/package_plugin.py` + `.gitignore`）。
@@ -107,7 +108,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - `name` ≤ 80、`description` ≤ 600（可含换行）、`license` ≤ 100；本地化对象 1–16 个键，`zh_CN` 会归一为 `zh-cn`。
 - `icon`：`.png` / `.webp` 包内路径（≤ 256 KiB），或内置图标名 `^[a-z][a-z0-9-]{0,31}$`；`.svg` / `.jpg` 直接拒绝。
 
-### `contributes` 的 24 个键
+### `contributes` 的 25 个键
 
 | 键 | 形态 | 上限 | 需要 runtime |
 |---|---|---|---|
@@ -122,6 +123,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `workspaceTools` | 数组 | 64 | 否 |
 | `uiEntries` | 数组 | 64 | 仅 `handler` 入口 |
 | `dashboards` | 数组 | 2 | 是（`dashboard.invoke`） |
+| `modes` | 数组 | 16 | 否 |
 | `providers` | 数组 | 64 | 否（启用时宿主按清单写入） |
 | `languages` | 数组 | 16 | 否 |
 | `completions` | 数组 | 16 | 否 |
@@ -129,7 +131,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 | `shizuku` / `ssh` / `backup` / `modelAccess` | 授权对象 | 各 1 | 否 |
 | `overlay` | 对象 | 1（≤ 3 个浮层） | 否 |
 | `configPage` | 字符串 | 1 | 否 |
-| `styleTokens` | 对象 | 20 字段 | 否 |
+| `styleTokens` | 对象 | 22 字段 | 否 |
 | `themes` | 数组 | 1–8（仅纯主题插件） | 否（纯 JSON + 资产，不能混入其他贡献） |
 
 数组项的 `id` 统一用 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，同一数组内不能重复。
@@ -213,6 +215,8 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - **备份页数据槽**：`backup.data` 已挂载到备份页「选择导出数据」，需 `contributes.backup` + `backup.export.before`，授权后可勾选并参与导出/还原；备份导出单文件 ≤ 8 MiB、单插件 ≤ 64 MiB，宿主在读取前与读取过程中限流。详见 [hooks.md](references/hooks.md)。
 - **静态 providers**：`contributes.providers` 由宿主在启用时直接写入，无需 `runtime`；只有运行时 `host.providers.register` / 改端口 / 补模型 / 维护 Key 才需要进程。详见 [manifest.md](references/manifest.md)。
 - **工作区工具抽屉接入**：右侧「项目工具」抽屉与「全部工具」库打通，把插件 `workspaceTools` 添加到当前项目后点击即可加载 `pageFile`；项目配置存 `<工作区>/.aiverse/tools.json`，插件停用 / 卸载 / 更新后不再提供的工具会自动从项目配置清理。
+- **插件自定义工作模式**：`contributes.modes`（≤16 项，无需 runtime）定义名称、图标、基础权限（`build`/`plan`/`expert`，拒绝 `auto`）、包内 `.md` 提示词与工具白名单/黑名单；出现在聊天模式菜单「插件模式」分组，会话保存 `<插件ID>:<局部ID>`，插件停用时回退基础模式；配置页可写 `data://modes.json` 覆盖默认值。详见 [manifest.md](references/manifest.md)。
+- **气泡样式令牌**：`styleTokens` 与 `aicode.style.setTokens` 新增 `userBubbleStyle` / `assistantBubbleStyle`，取值与 App「聊天气泡」相同的 9 个样式 id（`no_bubble`、`classic_outline`、`soft_shadow`、`minimal_white`、`dark_mode`、`comic`、`fresh_green`、`heartbeat`、`original`）。详见 [manifest.md](references/manifest.md) 与 [pages-slots.md](references/pages-slots.md)。
 - **兼容接口补齐**：`host.ports.*` 采用官方 `{port, localPort?, host?} → {id, localPort, remoteHost, remotePort, url, direct}` 形状并兼容旧字段；`host.sessions.upsert` 改为按 `sessionId` 增量新增/覆盖（`replaceAll` 才整体替换）；`host.terminal.poll` 在命令结束后返回 `state: "finished"` 与真实 `exitCode`（被停止为 `cancelled`）。
 - **外部会话工作流回合**：`refresh` / `upsert` 会话行新增 `workflowId`（同插件工作流）与可选 `mode`（插件声明的初始模式，忽略大小写）；绑定时发消息优先由宿主执行 `startTurn`，流式事件投影到覆盖层；用户提问、assistant、tool 消息都持久化到 App 私有 `plugin-workflow-messages` 覆盖存储，并与插件回放按 id 或同角色同正文去重合并；删除外部会话或卸载插件会清理覆盖消息；不支持附件的插件工作流会在附件入口/入队前拒绝附件并保留草稿。详见 [sessions.md](references/sessions.md) 与 [workflows.md](references/workflows.md)。
 - **插件导入**：「设置 → 插件 → 右上角 +」支持本地 zip，也支持从 GitHub 仓库（`owner/repo`、仓库地址或 Releases / tree 页面）读取非草稿 Release 里的 `{id}_{version}.zip` 资产，或直接粘贴插件包 / Release 资产 `http(s)` 直链；同 ID 取最高版本（正式版优先于预发布版），多个插件时列出选择，非官方仓库会显示第三方代码风险提示。详见 [packaging-release.md](references/packaging-release.md)。

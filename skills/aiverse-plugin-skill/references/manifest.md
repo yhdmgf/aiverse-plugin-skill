@@ -106,7 +106,7 @@
 
 ## contributes
 
-`contributes` 是对象，允许的键**恰好 24 个**；每个数组上限 64 项（`dashboards` 为 2；`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16；`themes` 为 1–8 且仅限纯主题包），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
+`contributes` 是对象，允许的键**恰好 25 个**；每个数组上限 64 项（`dashboards` 为 2、`modes` 为 16；`executionBackends`、`sessions`、`workflows` 为 32；`languages`、`completions`、`languageServers` 为 16；`themes` 为 1–8 且仅限纯主题包），对象型贡献各 1 个。写了 `contributes` 但里面一项都没有，视为无效。
 
 ### 引用型：skills / agents / mcp
 
@@ -196,6 +196,34 @@
 - `refreshOn` 可选：`session` / `llm` / `done` / `manual` / `button`（忽略大小写），不可重复；缺省或空数组为 `session`、`done`、`manual`、`button`。
 - 面板默认不占位：handler 首次返回卡片后才显示；渲染（`kind:"render"`）或提交回调（`kind:"action"`）返回 `null` 表示本次不展示并让出位置，下次按 `refreshOn` 再询问时返回卡片会重新出现。
 - 同一 handler 处理渲染和卡片内 `submit` 回调（`kind:"action"` 时带 `action.id` 与 `formValues`），便于在进程内保持状态；详见 [runtime-tools.md](runtime-tools.md)。
+
+### modes（插件自定义工作模式）
+
+```json
+{
+  "modes": [
+    {
+      "id": "review",
+      "name": { "default": "Code Review", "zh-CN": "代码审查" },
+      "description": { "default": "Read-only review.", "zh-CN": "只读审查。" },
+      "icon": "shield",
+      "baseMode": "plan",
+      "prompt": "content/review.md",
+      "toolsAllow": ["readFile", "list", "search"],
+      "toolsDeny": ["writeFile", "Bash"]
+    }
+  ]
+}
+```
+
+- 数组最多 16 项，**不需要 `runtime`**；每项只允许 `id`、`name`、`description`、`icon`、`baseMode`、`prompt`、`toolsAllow`、`toolsDeny`。
+- `id` 为局部 ID（同数组唯一）；`name` 必填、本地化文本 ≤ 80；`description` 可选、本地化文本 ≤ 600，默认空串。
+- `icon` 可选，内置图标名匹配 `^[a-z][a-z0-9-]{0,31}$`，默认 `sliders`；`baseMode` 可选，只能是 `build` / `plan` / `expert`，默认 `build`，传 `auto` 报 `FIELD_INVALID`。
+- `prompt` 可选，包内 `.md` 相对路径；文件必须存在且正文不能为空（≤ 512 KiB），正文在角色身份之后、静态规则之前注入系统提示词。
+- `toolsAllow` / `toolsDeny` 可选，各最多 64 项，每项匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`；白名单为空不限制，黑名单优先，自定义模式始终排除 `planMode`。
+- 插件启用后，每个模式以 `<插件ID>:<局部ID>` 为键出现在聊天模式菜单的「插件模式」分组；选中后会话记录 `customModeId`，权限按 `baseMode` 对应的内置模式判定；仅本地会话可用，外部插件会话不支持切换。
+- 插件停用、卸载或删除模式后模式立即失效；会话保存的键找不到时回退到已保存的基础模式。
+- 配置页可用页面桥 `aicode.fs.write` 写入 `data://modes.json` 覆盖清单默认值：根对象为 `{ "modes": [...] }`，字段同上，但 `prompt` 直接写提示词正文；文件 ≤ 256 KiB、最多 16 项，损坏或超限时回退清单声明，不合法条目会被忽略；打开模式菜单或发送消息前宿主会重读。
 
 ### workspaceTools
 
@@ -308,7 +336,7 @@
 ```
 
 - 引用型数组，**1–8 项**；每项只允许 `id`、`file`，`file` 必须是包内 `.json` 文件。
-- 声明非空 `themes` 时必须是**纯主题清单**：禁止顶层 `runtime`、`configPage` 与 `contributes.configPage`，也禁止再声明 skills / agents / languages / completions / languageServers / workspaceTools / uiEntries / dashboards / tools / hooks / mcp / executionBackends / workflows / sessions / sessionSources / shizuku / overlay / backup / modelAccess / providers / styleTokens（分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`）。
+- 声明非空 `themes` 时必须是**纯主题清单**：禁止顶层 `runtime`、`configPage` 与 `contributes.configPage`，也禁止再声明 skills / agents / languages / completions / languageServers / workspaceTools / uiEntries / dashboards / modes / tools / hooks / mcp / executionBackends / workflows / sessions / sessionSources / shizuku / overlay / backup / modelAccess / providers / styleTokens（分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`）。
 - 主题 JSON 格式（`schemaVersion: 1`、`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`）、亮度与资产限制见 [themes.md](themes.md)。
 - **不需要 `runtime`**；安装/加载时解析并校验 JSON 与资产，失败报 `CONTENT_INVALID`；无需进程即可在设置中按槽位选用。
 
@@ -371,7 +399,7 @@
 
 ### styleTokens
 
-20 个字段，数值必须是整数：
+22 个字段，数值必须是整数：
 
 | 类别 | 字段 | 范围 |
 |---|---|---|
@@ -380,8 +408,12 @@
 | 尺寸 | `chatInputMinHeight` | 0–160 |
 | 阴影 | `chatInputShadow` | 0–40 |
 | 颜色 | `bubbleUserColor`、`bubbleUserTextColor`、`topBarColor`、`topBarTextColor`、`drawerColor`、`drawerTextColor`、`iconColor` | 语义名或 `#RRGGBB` / `#AARRGGBB` |
+| 气泡样式 | `userBubbleStyle`、`assistantBubbleStyle` | 9 个样式 id 之一：`no_bubble`、`classic_outline`、`soft_shadow`、`minimal_white`、`dark_mode`、`comic`、`fresh_green`、`heartbeat`、`original` |
 
 语义颜色：`primary`、`onPrimary`、`secondary`、`tertiary`、`surface`、`surfaceVariant`、`background`、`onSurface`、`onSurfaceVariant`、`outline`、`error`、`success`、`warning`、`info`、`cardSurface`、`pageBackground`。
+
+- 气泡样式分别作用于使用者消息与 AI 回复，例如 `userBubbleStyle: "comic"`、`assistantBubbleStyle: "no_bubble"`；非法 id 会使整个清单无效。
+- 优先级：运行时覆盖值 > 清单声明 > 使用者设置 > 默认值；`aicode.style.setTokens` 接受同样 22 个字段。
 
 ## 安装期错误码
 

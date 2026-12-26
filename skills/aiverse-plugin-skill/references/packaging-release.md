@@ -74,7 +74,7 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 ### 开发模式行为
 
 - **独立环境**：开发版记录 ID 自动加 `dev-` 前缀（例如 `community.demo-kit` 的开发版是 `dev-community.demo-kit`），有自己的数据目录，不会替换或影响同 ID 的已安装插件，两者的工具可同时启用。只有**启用中的开发版**才注入「已安装」列表并接管同 ID 正式插件展示（带 `dev` 徽章）；「开发中」与「已安装」共享同一个启停开关，关闭开关即撤回注入、同 ID 正式版重新露出，开发版数据仍保留。点进详情是与已安装插件相同的管理页，已登记时底部显示「重载」与「卸载」。清单里的 `id` 仍写裸 ID，不能自己写 `dev-` 前缀。
-- **开启流程**：打开开关 → 读取开发目录清单登记 → 在项目目录执行 `npm install --no-audit --no-fund` → `package.json` 有 `build` 脚本时执行 `npm run build`（本地页面开发服务器可用时带 `AICODE_SKIP_PAGE_BUILD=1` 跳过页面构建）→ 重载插件并对齐页面开发服务器。任一步失败开关开启失败并显示错误；关闭开关只停用，不删源码。
+- **开启流程**：打开开关 → 读取开发目录清单登记 → 按插件页右上角设置里的「插件依赖包管理器」在项目目录安装依赖（默认 npm，老用户没有该设置时也按 npm，可切换 pnpm；npm 执行 `npm install --no-audit --no-fund`，pnpm 执行 `pnpm install --no-frozen-lockfile`）→ `package.json` 有 `build` 脚本时执行对应构建命令（`npm run build` 或 `pnpm run build`，本地页面开发服务器可用时带 `AICODE_SKIP_PAGE_BUILD=1` 跳过页面构建）→ 重载插件并对齐页面开发服务器。任一步失败开关开启失败并显示错误；关闭开关只停用，不删源码。
 - **依赖**：开发版直接使用项目目录里已有的 `node_modules` / `.venv`，详情页没有「准备依赖」按钮（Python 项目需自行在项目目录准备 `.venv`）。主题包插件不能登记开发版（返回 `THEME_DEV_UNSUPPORTED`）。
 - **保存与重载**：开启期间递归监听开发目录（500 ms 防抖），已登记项目保存源码后自动重读清单、按需执行项目的 `build` 脚本并重载；未登记项目只刷新列表，不会自动启用。下拉「开发中」列表会手动重扫并触发同样的检查；详情页「重载」也可手动触发。
 - **页面热更新**：仅在本地容器且项目存在 `src/pages/*.html` 时，宿主启动 Vite 页面开发服务器（`http://127.0.0.1:<端口>`，端口自动避让），WebView 直接加载未编译的页面源码并支持热更新；桥放行该来源，`/__aicode/` 宿主资源仍由宿主虚拟域提供。远程 SSH 模式不启动页面开发服务器，页面使用构建产物，修改后需等待自动构建完成再重载。
@@ -92,7 +92,7 @@ zip -r ../my-plugin-1.0.0.zip plugin.json dist schemas skills
 ```
 
 - **zip 根部必须直接是 `plugin.json`**，不能多一层 `my-plugin/`。
-- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`themes/`（主题 JSON 及其引用的图标/背景资产）、`runtime.dependencies` 需要的 `package.json` / 锁文件 / `requirements.txt`。
+- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`themes/`（主题 JSON 及其引用的图标/背景资产）、`runtime.dependencies` 需要的 `package.json` / 锁文件（使用 pnpm 时包含 `pnpm-lock.yaml`）/ `requirements.txt`。
 - 排除 `src/`、`node_modules`、`.git`、测试数据、`.env`、密钥。
 - 主仓库内的示例项目可用 `python3 scripts/package-plugins.py <目录名>`，产物落在 `plugin-packages/<插件ID>-<版本>.zip`。
 

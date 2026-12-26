@@ -1,6 +1,6 @@
 ---
 name: aiverse-plugin-skill
-version: 0.4.1
+version: 0.4.2
 description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 main 源码：插件开发模式与状态同步、官方脚手架、SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode；已同步 PR #863 插件自定义模式与 PR #865 气泡样式令牌）。"
 ---
 

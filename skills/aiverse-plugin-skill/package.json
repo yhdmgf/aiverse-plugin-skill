@@ -1,6 +1,6 @@
 {
   "name": "aiverse-plugin-skill-tools",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "AiVerse 插件开发 Skill 与发布校验工具",
   "license": "GPL-3.0-only",

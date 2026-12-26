@@ -12,18 +12,18 @@
 - `command` 会覆盖默认命令，数组直接交给 `execve`，不经 shell。
 - 进程环境变量：`AICODE_PLUGIN_ID`、`AICODE_PLUGIN_VERSION`、`AICODE_DATA_DIR`（即 `data://`）、`AICODE_WORKSPACE`；IPC 可用时另有 `AICODE_IPC_SOCKET`、`AICODE_IPC_TOKEN`；插件商店设置的下载镜像（`downloadMirror`）非空时另下发 `AICODE_GITHUB_MIRROR`（镜像变更需重启进程后生效）。
 - `resident: true` 不参与 10 分钟空闲回收；停用 / 卸载 / 版本替换 / App 退出仍会关闭。
-- 声明了 `runtime.dependencies` 时，Node.js 依赖默认使用 pnpm，可在插件页右上角设置里的「插件依赖包管理器」切换为 npm（老用户没有该设置时按 pnpm 处理；切换只影响之后的依赖准备和开发构建，不会自动重装已安装插件）。
-- **pnpm（默认）**：依赖指纹覆盖 `runtime.type`、tool、依赖清单文件及同目录的 `pnpm-lock.yaml` / `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock`。若插件安装目录的 `node_modules` 存在且 `.aiverse-pnpm-fingerprint` 等于当前指纹，直接复用；否则在 `dependencies/.staging/` 生成仅含生产 `dependencies` 的 `package.json`，存在 `package-lock.json` 且无 `pnpm-lock.yaml` 时先执行 `pnpm import >/dev/null 2>&1 || true`，再执行 `pnpm install --prod --no-frozen-lockfile`；成功后把 staging 的 `node_modules` 直接移入插件安装目录并写入 `.aiverse-pnpm-fingerprint`。pnpm 不再写入宿主 `dependencies/` 缓存，依赖去重依靠容器全局 pnpm store 的硬链接共享。
-- **npm / pip**：仍使用宿主依赖缓存（按依赖清单文件及其同目录的 `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock` 内容哈希生成指纹，目录在 `aiverseDir/dependencies/<pluginId>/<fingerprint>`，带 `.complete` 标记）。命中则把缓存的 `node_modules` / `.venv` 直接链接进插件安装目录，跳过安装；未命中在 `dependencies/.staging/` 里安装，成功后提交缓存并清理旧/孤立缓存。安装命令：
+- 声明了 `runtime.dependencies` 时，Node.js 依赖默认使用 npm，可在插件页右上角设置里的「插件依赖包管理器」切换为 pnpm（老用户没有该设置时按 npm 处理；切换只影响之后的依赖准备和开发构建，不会自动重装已安装插件）。
+- **npm / pip（默认）**：仍使用宿主依赖缓存（按依赖清单文件及其同目录的 `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock` 内容哈希生成指纹，目录在 `aiverseDir/dependencies/<pluginId>/<fingerprint>`，带 `.complete` 标记）。命中则把缓存的 `node_modules` / `.venv` 直接链接进插件安装目录，跳过安装；未命中在 `dependencies/.staging/` 里安装，成功后提交缓存并清理旧/孤立缓存。
+- **pnpm（可选）**：依赖指纹覆盖 `runtime.type`、tool、依赖清单文件及同目录的 `pnpm-lock.yaml` / `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock`。若插件安装目录的 `node_modules` 存在且 `.aiverse-pnpm-fingerprint` 等于当前指纹，直接复用；否则在 `dependencies/.staging/` 生成仅含生产 `dependencies` 的 `package.json`，存在 `package-lock.json` 且无 `pnpm-lock.yaml` 时先执行 `pnpm import >/dev/null 2>&1 || true`，再执行 `pnpm install --prod --no-frozen-lockfile`；成功后把 staging 的 `node_modules` 直接移入插件安装目录并写入 `.aiverse-pnpm-fingerprint`。pnpm 不再写入宿主 `dependencies/` 缓存，依赖去重依靠容器全局 pnpm store 的硬链接共享。安装命令：
 
 | tool | 命令 |
 |---|---|
-| `npm`（pnpm，默认） | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`，按条件 `pnpm import` 后执行 `pnpm install --prod --no-frozen-lockfile` |
-| `npm`（npm，回退） | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`；执行 `npm install --no-save --package-lock=false --no-audit --no-fund` |
+| `npm`（npm，默认） | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`；执行 `npm install --no-save --package-lock=false --no-audit --no-fund` |
+| `npm`（pnpm，可选） | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`，按条件 `pnpm import` 后执行 `pnpm install --prod --no-frozen-lockfile` |
 | `pip` | `python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check -r <file>` |
 
 - 依赖加载：pnpm 模式下插件安装目录里的 `node_modules` 是真实目录（不是指向宿主缓存的符号链接）；npm / pip 模式下可能是符号链接。都不要在打包时收进 zip（侧载/打包本身也会跳过它们）。刚切换包管理器或升级插件版本后，旧依赖可能需要重新点「准备依赖」。
-- 容器与自动安装：容器缺少 Node.js 或 python3 时提示前往终端执行「环境安装」；环境安装会在包含 Node.js 时自动安装 pnpm（`npm install -g pnpm --no-audit --no-fund`，失败回退 `corepack enable pnpm`）。插件依赖准备或开发构建时若缺少 pnpm 且已有 node，也会先按同样方式自动安装（180 秒超时；corepack 60 秒），仍失败才提示安装 pnpm 或切回 npm；不会静默改用 npm。不兼容 pnpm 的场景可手动切回 npm。
+- 容器与自动安装：容器缺少 Node.js 或 python3 时提示前往终端执行「环境安装」；环境安装会在包含 Node.js 时自动安装 pnpm（固定 `npm install -g pnpm@10 --no-audit --no-fund`，通过 `pnpm --version` 校验可执行，失败再尝试 corepack 准备 `pnpm@10`）。pnpm 12 起改为原生二进制，在 Android PRoot 容器内可能无法执行并表现为 `pnpm: not found`。插件依赖准备或开发构建时若缺少可用 pnpm 且已有 node，也会先按同样方式自动安装（180 秒超时；corepack 60 秒），仍失败才提示安装 pnpm 或切回 npm；不会静默改用 npm。
 
 ## 消息形状
 

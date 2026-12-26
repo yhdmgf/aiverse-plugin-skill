@@ -1,14 +1,14 @@
 ---
 name: aiverse-plugin-skill
 version: 0.4.1
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 2ff2e21f 源码：插件开发模式与状态同步、官方脚手架、SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse main（插件 API 1.1.0，已对齐 97de2ae4 源码：插件开发模式与状态同步、官方脚手架、SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
+适配 AiVerse `main`（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
 
 ## 模块参考文档
 
@@ -66,7 +66,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 4. **实现页面侧**（如需要）：推荐用 `npm create aicode-plugin@latest` 脚手架，Vue + vue-router + `@jieapi/plugin-sdk/ui` 随页面打包；经 `/__aicode/aicode.js` 注入的 `aicode` 对象调用宿主，资源一律相对路径。不要引用宿主内置 Vue、`aicode-ui-vue.js` 或 `/__aicode/ui.css`。
 5. **构建**：TypeScript 用 esbuild 打成单文件；页面用 Vite 构建，Vue、路由和组件库打进页面产物，只保留 `theme.css`、`aicode.js` 等宿主基础资源。
 6. **本地门禁**：`node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check`——先做完整清单/包校验（字段、引用文件、上限、重名、路径），再按商店索引 schema 预检条目，全都通过才放行；不联网、不推送。
-7. **真机验证**：侧载到 App 里验证 handler、页面、授权弹窗与权限边界（静态检查替代不了真机 WebView 与 Shizuku 行为）。侧载目录固定是 `~/.aiverse/plugin-dev/<目录名>/`（不是 `~/.aicode/plugin-dev`），并在插件页「开发中」标签里出现；**若该目录不存在、或插件页只有「已安装」「商店」两个标签，说明「开发者侧载」没开——提示用户打开 设置 → 插件 → 右上角 ⚙ 设置，启用「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>`**。在「开发中」打开项目开关即从开发目录登记并启用（独立 `dev-` 前缀 ID，不影响已安装同 ID 插件；登记后与「已安装」共享同一个启停开关并在「已安装」中接管同 ID 正式插件展示；保存源码自动构建重载，本地页面可热更新）。
+7. **真机验证**：侧载到 App 里验证 handler、页面、授权弹窗与权限边界（静态检查替代不了真机 WebView 与 Shizuku 行为）。侧载目录固定是 `~/.aiverse/plugin-dev/<目录名>/`（不是 `~/.aicode/plugin-dev`），并在插件页「开发中」标签里出现；**若该目录不存在、或插件页只有「已安装」「商店」两个标签，说明「开发者侧载」没开——提示用户打开 设置 → 插件 → 右上角 ⚙ 设置，启用「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>`**。在「开发中」打开项目开关即从开发目录登记并启用（独立 `dev-` 前缀 ID，不影响已安装同 ID 插件；启用后与「已安装」共享同一个启停开关，并在「已安装」列表中接管同 ID 正式插件展示（带 `dev` 徽章；关闭开关后正式版重新显示）；保存源码自动构建重载，本地页面可热更新）。
 8. **发布**：`plugin_release.ts` 一条命令走完——取令牌（`~/.aiverse/git-credentials`，没有则让用户粘贴）→ 选/建名字含 plugins 的源码仓库 → 推 `<id>/` 源码并补齐工作流 + 打包脚本 → 打 tag `{id}/{version}` 由 Actions 发 Release 资产 `{id}_{version}.zip` → 向 `yhdmgf/aiverseRules` 提只改 `index.json` 的单插件 PR → 跟踪远程校验，报错涉及本插件就改完重跑。产物命名 `{id}_{version}.zip` ≤ 16 MiB；新版本必须递增 `version`；**id 第一段 / `publisher` 不能是官方保留的 `aiverse`**。
 
 ---
@@ -216,7 +216,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - **兼容接口补齐**：`host.ports.*` 采用官方 `{port, localPort?, host?} → {id, localPort, remoteHost, remotePort, url, direct}` 形状并兼容旧字段；`host.sessions.upsert` 改为按 `sessionId` 增量新增/覆盖（`replaceAll` 才整体替换）；`host.terminal.poll` 在命令结束后返回 `state: "finished"` 与真实 `exitCode`（被停止为 `cancelled`）。
 - **外部会话工作流回合**：`refresh` / `upsert` 会话行新增 `workflowId`（同插件工作流）与可选 `mode`（插件声明的初始模式，忽略大小写）；绑定时发消息优先由宿主执行 `startTurn`，流式事件投影到覆盖层；用户提问、assistant、tool 消息都持久化到 App 私有 `plugin-workflow-messages` 覆盖存储，并与插件回放按 id 或同角色同正文去重合并；删除外部会话或卸载插件会清理覆盖消息；不支持附件的插件工作流会在附件入口/入队前拒绝附件并保留草稿。详见 [sessions.md](references/sessions.md) 与 [workflows.md](references/workflows.md)。
 - **插件导入**：「设置 → 插件 → 右上角 +」支持本地 zip，也支持从 GitHub 仓库（`owner/repo`、仓库地址或 Releases / tree 页面）读取非草稿 Release 里的 `{id}_{version}.zip` 资产，或直接粘贴插件包 / Release 资产 `http(s)` 直链；同 ID 取最高版本（正式版优先于预发布版），多个插件时列出选择，非官方仓库会显示第三方代码风险提示。详见 [packaging-release.md](references/packaging-release.md)。
-- **插件开发模式**：`~/.aiverse/plugin-dev/<目录>` 直接登记运行、不再打临时 zip；开发版记录 ID 带 `dev-` 前缀（清单裸 ID 仍不能以 `dev-` 开头），与已安装版本数据、ID 互相独立、可同时启用；登记后「开发中」与「已安装」共享同一个启停开关，并接管「已安装」里同 ID 正式插件的展示；开启时在项目目录执行 `npm install`，有 `build` 脚本时执行 `npm run build`（本地页面开发服务器可用时跳过页面构建），保存源码自动重载；本地容器有 `src/pages/*.html` 时由 `http://127.0.0.1:<端口>` Vite 开发服务器托管页面并热更新，远程 SSH 用构建产物；开发版不支持主题包插件，没有「准备依赖」按钮。详见 [packaging-release.md](references/packaging-release.md)。
+- **插件开发模式**：`~/.aiverse/plugin-dev/<目录>` 直接登记运行、不再打临时 zip；开发版记录 ID 带 `dev-` 前缀（清单裸 ID 仍不能以 `dev-` 开头），与已安装版本数据、ID 互相独立、可同时启用；只有启用中的开发版才注入「已安装」列表并接管同 ID 正式插件展示（带 `dev` 徽章），「开发中」与「已安装」共享同一个启停开关，关闭开关即撤回注入、同 ID 正式版重新露出但开发版数据保留；详情页已登记时提供「重载」与「卸载」，卸载只移除开发版登记和数据、不删源码；开启时在项目目录执行 `npm install`，有 `build` 脚本时执行 `npm run build`（本地页面开发服务器可用时跳过页面构建），保存源码自动重载；本地容器有 `src/pages/*.html` 时由 `http://127.0.0.1:<端口>` Vite 开发服务器托管页面并热更新，远程 SSH 用构建产物；开发版不支持主题包插件，没有「准备依赖」按钮。详见 [packaging-release.md](references/packaging-release.md)。
 - **观察事件补全**：观察事件补齐至 29 个（总数 34）：新增 `chat.session.deleted`、`chat.session.rewound`、`chat.message.edited`、`chat.messages.deleted`、`chat.reasoning_effort.changed`；`chat.session.created` 的 `source` 为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 为 `user` / `agent` / `goal`；payload 带 `sessionSource`（`local` / `external`），外部会话事件另带 `pluginId`、`sourceKey`；`chat.reasoning_effort.changed` 同时覆盖本地会话与外部会话（外部会话在聊天页切换档位时更新摘要并派发）；外部会话支持 8 类会话/消息事件，页面可收到 13 个只读观察事件（`provider.model.*` 只走 Hook，不推页面）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。
 - **提供商模型事件**：用户保存插件提供商配置时按模型增删比较派发 `provider.model.added` / `provider.model.removed`，载荷 `{providerId, model, source:"user"}`，只派发给拥有该提供商的插件自身。详见 [hooks.md](references/hooks.md)。
 - **工作区默认模型**：新增宿主方法 `host.workspaces.setDefaultModel` 与 SDK `workspaces.setDefaultModel(backendId, providerId, model, workspaceId?)`（需 `executionBackends`，providerId 必须属于本插件）；支持工作区级与后端级默认，新建会话/空会话回退与 Agent 解析 provider 时优先于全局默认；插件卸载或移除后端时清理。详见 [execution-backends.md](references/execution-backends.md) 与 [host-api.md](references/host-api.md)。

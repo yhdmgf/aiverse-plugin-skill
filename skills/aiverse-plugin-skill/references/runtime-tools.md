@@ -23,7 +23,7 @@
 | `pip` | `python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check -r <file>` |
 
 - 依赖加载：pnpm 模式下插件安装目录里的 `node_modules` 是真实目录（不是指向宿主缓存的符号链接）；npm / pip 模式下可能是符号链接。都不要在打包时收进 zip（侧载/打包本身也会跳过它们）。刚切换包管理器或升级插件版本后，旧依赖可能需要重新点「准备依赖」。
-- 容器与自动安装：容器缺少 Node.js 或 python3 时提示前往终端执行「环境安装」；环境安装会在包含 Node.js 时自动安装 pnpm（`npm install -g pnpm --no-audit --no-fund`，失败回退 `corepack enable pnpm`）。插件依赖准备或开发构建时若缺少 pnpm 且已有 node，也会先按同样方式自动安装（180 秒超时；corepack 60 秒），仍失败才提示安装 pnpm 或切回 npm；不会静默改用 npm。不兼容 pnpm 的场景可手动切回 npm。
+- 容器与自动安装：容器缺少 Node.js 或 python3 时提示前往终端执行「环境安装」；环境安装会在包含 Node.js 时自动安装 pnpm（固定 `npm install -g pnpm@10 --no-audit --no-fund`，通过 `pnpm --version` 校验可执行，失败再尝试 corepack 准备 `pnpm@10`）。pnpm 12 起改为原生二进制，在 Android PRoot 容器内可能无法执行并表现为 `pnpm: not found`。插件依赖准备或开发构建时若缺少可用 pnpm 且已有 node，也会先按同样方式自动安装（180 秒超时；corepack 60 秒），仍失败才提示安装 pnpm 或切回 npm；不会静默改用 npm。
 
 ## 消息形状
 

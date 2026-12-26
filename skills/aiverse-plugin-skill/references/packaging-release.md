@@ -92,7 +92,7 @@ zip -r ../my-plugin-1.0.0.zip plugin.json dist schemas skills
 ```
 
 - **zip 根部必须直接是 `plugin.json`**，不能多一层 `my-plugin/`。
-- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`themes/`（主题 JSON 及其引用的图标/背景资产）、`runtime.dependencies` 需要的 `package.json` / 锁文件 / `requirements.txt`。
+- 只放清单引用的文件与它们的依赖资源：`dist/`、`pages/` 的 assets、`schemas/`、`skills/`、`agents/`、`mcp/`、`locales/`、`themes/`（主题 JSON 及其引用的图标/背景资产）、`runtime.dependencies` 需要的 `package.json` / 锁文件（使用 pnpm 时包含 `pnpm-lock.yaml`）/ `requirements.txt`。
 - 排除 `src/`、`node_modules`、`.git`、测试数据、`.env`、密钥。
 - 主仓库内的示例项目可用 `python3 scripts/package-plugins.py <目录名>`，产物落在 `plugin-packages/<插件ID>-<版本>.zip`。
 

@@ -12,14 +12,14 @@
 - `command` 会覆盖默认命令，数组直接交给 `execve`，不经 shell。
 - 进程环境变量：`AICODE_PLUGIN_ID`、`AICODE_PLUGIN_VERSION`、`AICODE_DATA_DIR`（即 `data://`）、`AICODE_WORKSPACE`；IPC 可用时另有 `AICODE_IPC_SOCKET`、`AICODE_IPC_TOKEN`；插件商店设置的下载镜像（`downloadMirror`）非空时另下发 `AICODE_GITHUB_MIRROR`（镜像变更需重启进程后生效）。
 - `resident: true` 不参与 10 分钟空闲回收；停用 / 卸载 / 版本替换 / App 退出仍会关闭。
-- 声明了 `runtime.dependencies` 时，宿主先查依赖缓存（按 `runtime.type`、tool、依赖清单文件及其同目录的 `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock` 内容哈希生成指纹，目录在 `aiverseDir/dependencies/<pluginId>/<fingerprint>`，带 `.complete` 标记）。命中则把缓存的 `node_modules` / `.venv` 直接链接进插件安装目录，跳过安装；未命中在 `dependencies/.staging/` 里安装，成功后提交缓存并清理旧/孤立缓存。安装命令：
+- 声明了 `runtime.dependencies` 时，Node.js 依赖默认用 npm 安装，可在插件页右上角设置里的「插件依赖包管理器」切换为 pnpm（老用户没有该设置时按 npm 处理；切换只影响之后的依赖准备和开发构建，不会自动重装已安装插件）。宿主先查依赖缓存（按 `runtime.type`、tool、依赖清单文件及其同目录的 `package-lock.json` / `npm-shrinkwrap.json` / `requirements.lock`，使用 pnpm 时还包括 `pnpm-lock.yaml` 的内容哈希生成指纹，npm 与 pnpm 指纹互相隔离；目录在 `aiverseDir/dependencies/<pluginId>/<fingerprint>`，带 `.complete` 标记）。命中则把缓存的 `node_modules` / `.venv` 直接链接进插件安装目录，跳过安装；未命中在 `dependencies/.staging/` 里安装，成功后提交缓存并清理旧/孤立缓存。安装命令：
 
 | tool | 命令 |
 |---|---|
-| `npm` | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`，执行 `npm install --no-save --package-lock=false --no-audit --no-fund` |
+| `npm` | 在 staging 中写入仅含生产 `dependencies` 的 `package.json`；默认执行 `npm install --no-save --package-lock=false --no-audit --no-fund`，切换为 pnpm 后执行 `pnpm install --prod --no-frozen-lockfile` |
 | `pip` | `python3 -m venv .venv && .venv/bin/pip install --disable-pip-version-check -r <file>` |
 
-插件安装目录里的 `node_modules` / `.venv` 可能是指向缓存的符号链接；不要在打包时收进 zip（侧载/打包本身也会跳过它们）。
+插件安装目录里的 `node_modules` / `.venv` 可能是指向缓存的符号链接；不要在打包时收进 zip（侧载/打包本身也会跳过它们）。容器缺少 node 与所选包管理器（npm 或 pnpm）或 python3 时仅提示前往终端执行「环境安装」；选择 pnpm 但未安装时会提示安装 pnpm 或切回 npm，不会自动改用 npm。
 
 ## 消息形状
 

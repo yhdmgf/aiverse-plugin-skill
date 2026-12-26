@@ -150,7 +150,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 
 - `type` 只能是 `javascript`（默认 `node <entry>`）或 `python`（默认 `python3 <entry>`）。
 - `command` 1–16 段，每段 ≤ 200 字符，不能以 `/` 开头、不能含 `..`；直接 `execve`，不经 shell。
-- `dependencies.tool` 为 `npm` 时 `file` 必须是 `.json`，为 `pip` 时必须是 `.txt`。
+- `dependencies.tool` 为 `npm` 时 `file` 必须是 `.json`，为 `pip` 时必须是 `.txt`；`tool` 为 `npm` 时实际安装命令由插件页右上角设置里的「插件依赖包管理器」决定（默认 npm，可切换 pnpm，老用户默认 npm），`pip` 不受影响。
 - `resident: true` 的进程不参与 10 分钟空闲回收，但停用 / 卸载 / 版本替换 / App 退出仍会关闭。
 - 运行时入口上限 **2 MiB**（`PluginContentLoader.MAX_RUNTIME_BYTES`）。
 
@@ -208,7 +208,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择；1–8 项且必须为纯主题包（不能带 runtime 或其它贡献）。详见 [themes.md](references/themes.md)。
 - **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入 `WorkspaceRepository`。详见 [execution-backends.md](references/execution-backends.md)。
 - **工作流**：`startTurn` 新增 `providerId` / `model` / `reasoningEffort` 与最多 20 条 `recentMessages`；附件同时收集普通文件与图片；SDK 支持异步生成器流式事件；二进制流超时 30 分钟（NDJSON 回退 300 秒）。详见 [workflows.md](references/workflows.md)。
-- **依赖缓存与镜像**：`runtime.dependencies` 按依赖清单/锁文件指纹缓存到 `dependencies/<pluginId>/<fingerprint>` 并链接 `node_modules` / `.venv`；插件进程新增 `AICODE_PLUGIN_VERSION` 与可选的 `AICODE_GITHUB_MIRROR`。
+- **依赖缓存与镜像**：`runtime.dependencies` 按依赖清单/锁文件指纹缓存到 `dependencies/<pluginId>/<fingerprint>` 并链接 `node_modules` / `.venv`；Node.js 依赖默认用 npm，可在插件页右上角设置切换为 pnpm（老用户默认 npm；pnpm 使用独立指纹并纳入 `pnpm-lock.yaml`，切换只影响后续依赖准备和开发构建）；插件进程新增 `AICODE_PLUGIN_VERSION` 与可选的 `AICODE_GITHUB_MIRROR`。
 - **编辑器动作 edits**：`editor.selection.menu` 动作可返回 `{message, edits:[{startLine,startColumn,endLine,endColumn,newText}]}` 回写编辑器（1 基、end 半开，≤100 条，版本/越界/重叠整批拒绝）。详见 [pages-slots.md](references/pages-slots.md)。
 - **聊天展示授权**：`chat.message.display` 改为真实可用的 transform 事件，需用户授权，只替换本插件 `{{AICODE_REDACT:<pluginId>:...}}` 占位符。详见 [hooks.md](references/hooks.md)。
 - **观察事件补齐**：`workspace.changed` / `chat.model.changed` / `chat.mode.changed` / `chat.approval.changed` / `plugin.installed` 带 `previous*` 等完整字段；`chat.*` 只派发当前工作区会话，`chat.messages.changed` 80ms 合并；页面 `aicode.events.on` 可收到 13 个只读观察事件（仅当前可见且属于当前工作区的页面，隐藏丢弃不排队）。详见 [hooks.md](references/hooks.md) 与 [pages-slots.md](references/pages-slots.md)。

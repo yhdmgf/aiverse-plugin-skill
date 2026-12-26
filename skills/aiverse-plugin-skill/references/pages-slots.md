@@ -60,16 +60,16 @@ aicode.events.on((event) => console.log(event.name, event.payload));
 
 样式类名与 App 设置页对齐：`.aicode-page`（无内边距）、`.aicode-page-header` / `.aicode-page-title`（吸顶 64 高，标题 22）、`.aicode-group` / `.aicode-group-header`、`.aicode-card`（圆角 14）、`.aicode-row`、`.aicode-markdown`、`.aicode-field` / `.aicode-input` / `.aicode-textarea`（触控目标 ≥ 44）。使用 Vue 时，这些样式由 `@jieapi/plugin-sdk/ui.css` 随项目打包；纯静态页面不要引用宿主 `/__aicode/ui.css`，需要的样式请写进插件自己的 CSS。
 
-主题变量同时提供 `--aiverse-*` 与 `--aicode-*` 前缀：`page-bg`、`card-surface`、`surface`、`surface-variant`、`on-surface`、`on-surface-variant`、`subtle-text`、`subtle-border`、`primary`、`on-primary`、`primary-container`、`primary-soft`、`tertiary`、`tertiary-soft`、`error`、`success`、`warning`、`outline`、`text-field-border`、`space-xs` 4 / `space-sm` 8 / `space-md` 12 / `space-lg` 16 / `space-xl` 24、`radius-xs` 4 … `radius-xl` 16、`font-scale`、`font-sans`、`font-mono`、`touch-target` 44。
+主题变量统一使用 `--aicode-*` 前缀：`page-bg`、`card-surface`、`surface`、`surface-variant`、`on-surface`、`on-surface-variant`、`subtle-text`、`subtle-border`、`primary`、`on-primary`、`primary-container`、`primary-soft`、`tertiary`、`tertiary-soft`、`error`、`success`、`warning`、`outline`、`text-field-border`、`space-xs` 4 / `space-sm` 8 / `space-md` 12 / `space-lg` 16 / `space-xl` 24、`radius-xs` 4 … `radius-xl` 16、`font-scale`、`font-sans`、`font-mono`、`touch-target` 44。
 
 ```css
 main {
   display: flex;
   flex-direction: column;
-  gap: var(--aiverse-space-md);
+  gap: var(--aicode-space-md);
   max-width: 860px;
   margin: 0 auto;
-  padding: var(--aiverse-space-md) var(--aiverse-space-lg) 36px;
+  padding: var(--aicode-space-md) var(--aicode-space-lg) 36px;
 }
 ```
 
@@ -246,8 +246,8 @@ Vue 页面直接使用脚手架模板即可；下面是**不依赖构建和宿�
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/__aicode/theme.css" />
     <style>
-      body { margin: 0; padding: 16px; font-family: var(--aiverse-font-sans, system-ui, sans-serif); }
-      .card { padding: 14px 16px; border-radius: var(--aiverse-radius-md, 12px); background: var(--aiverse-card-surface, rgba(127,127,127,.08)); }
+      body { margin: 0; padding: 16px; font-family: var(--aicode-font-sans, system-ui, sans-serif); }
+      .card { padding: 14px 16px; border-radius: var(--aicode-radius-md, 12px); background: var(--aicode-card-surface, rgba(127,127,127,.08)); }
     </style>
   </head>
   <body>

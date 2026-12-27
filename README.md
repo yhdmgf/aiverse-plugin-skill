@@ -1,6 +1,6 @@
 # AiVerse Plugin Skill
 
-面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个 UI 槽位、35 个 Hook、110 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板、自定义工作模式、聊天队列与按请求执行通道），配套零依赖的发布流水线工具（内置清单与索引校验）。
+面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个槽位值（13 个界面槽位 + `backup.data` 数据槽）、35 个 Hook、110 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板、自定义工作模式、聊天队列与按请求执行通道），配套零依赖的发布流水线工具（内置清单与索引校验）。
 
 ## 功能特性
 
@@ -10,7 +10,7 @@
 - **执行后端与工作流**：`executionBackends`（二进制文件流、execStream/execHealth、终端、工作区）与 `workflows`（SDK 异步生成器、二进制流、recentMessages、全部附件读取、压缩与标题）的清单字段与进程协议。
 - **外部会话源与主题包**：旧版 `sessionSources` 与新版 `sessions`（`sessions.invoke`）双协议、主题包 JSON 规格（`contributes.themes`）与槽位选择。
 - **宿主 API 对照**：110 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层 / 聊天队列 / 按请求执行通道）。
-- **页面桥与槽位**：`/__aicode/aicode.js` 页面桥、CSP、14 个挂载点、抽屉高度、主题变量、`aicode.*` 调用表；Vue 页面自行打包 `vue`、`vue-router` 和 `@jieapi/plugin-sdk/ui`，页面桥内部名统一为 `aicode`；开发模式下本地容器由 Vite 页面开发服务器提供 `http://127.0.0.1:<port>` 热更新。
+- **页面桥与槽位**：`/__aicode/aicode.js` 页面桥、CSP、13 个界面槽位（含 `backup.data` 共 14 个槽位值）、抽屉高度、主题变量、`aicode.*` 调用表；Vue 页面自行打包 `vue`、`vue-router` 和 `@jieapi/plugin-sdk/ui`，页面桥内部名统一为 `aicode`；开发模式下本地容器由 Vite 页面开发服务器提供 `http://127.0.0.1:<port>` 热更新。
 - **Hook 开发**：35 个事件（新增 `chat.queue.changed`）、三种模式、载荷字段、transform 改写语义、`chat.message.display` 展示替换与授权、备份与还原流程。
 - **仓库导入与安装校验**：GitHub 仓库 / Release 资产 / 直链导入，Release 预发布标记与 SemVer 预发布判断，下载后校验包内清单 `id` / `version` / `repository` 与所选仓库一致。
 - **交付产物**：清单 SHA-256、构建与商店发布检查清单。

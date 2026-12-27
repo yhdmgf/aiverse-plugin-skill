@@ -307,6 +307,7 @@ export const HOOK_EVENTS = [
 	"chat.mode.changed",
 	"chat.reasoning_effort.changed",
 	"chat.messages.changed",
+	"chat.queue.changed",
 	"chat.message.edited",
 	"chat.messages.deleted",
 	"chat.approval.changed",

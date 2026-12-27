@@ -150,7 +150,7 @@
 - `mode` 必须与事件匹配：`agent.tool.before`、`agent.tool.after`、`agent.http.before`、`chat.message.display` 只能是 `transform`；`agent.permission.review` 只能是 `review`；其余事件只能是 `observe`。
 - 写备份事件（`backup.*`）必须同时声明 `contributes.backup`。
 - `chat.message.display` 需要用户在插件详情中显式开启「聊天展示授权」，未授权时不会收到事件。
-- 事件全集（34 个）与载荷见 [hooks.md](hooks.md)。
+- 事件全集（35 个）与载荷见 [hooks.md](hooks.md)。
 
 ### uiEntries
 

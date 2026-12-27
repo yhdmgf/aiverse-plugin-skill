@@ -37,7 +37,7 @@ const router = createRouter({ history: createWebHashHistory(), routes: [] });
 createApp(App).use(AicodeUI).use(router).mount('#app');
 ```
 
-宿主暴露 `window.aicode`；页面桥内部注入与回调名统一使用 `aicode` 前缀（`__aicodeBridge`、`__aicodeResolve`、`__aicodeEvent`、`__aicodeBack`、`__aicodeOverlayMessage`）。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。源码里 `PluginWebBridge` 实际分发 **95 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 处理 `overlay.self` 等；官网标题写「100 个分支」是含前端别名 / 封装的口径。
+宿主暴露 `window.aicode`；页面桥内部注入与回调名统一使用 `aicode` 前缀（`__aicodeBridge`、`__aicodeResolve`、`__aicodeEvent`、`__aicodeBack`、`__aicodeOverlayMessage`）。所有方法返回 Promise；底层入口 `aicode.call(method, params)`，失败时 reject 的 Error 带 `code`。源码里普通页面 `PluginWebBridge` 实际分发 **99 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 分发 9 个分支（与普通桥去重后合计 **104 个**）；页面 SDK 共 102 个调用点（宿主实现但 SDK 未暴露 `log`、`webview.login`）。
 
 ```js
 const ctx = await aicode.context();
@@ -84,7 +84,7 @@ main {
 | `aicode.ui.setOverlay(visible, rect)` | 页面内全屏弹层 |
 | `aicode.invoke(handler, args)` | 调用同一插件进程的 handler（`ui.invoke`），不支持跨插件；`handler` 须匹配 `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`，`args` JSON 文本 ≤ 256 KiB，单次超时 60 秒 |
 | `aicode.sheet.setHeight(ratio)` | 仅 `presentation: "sheet"`：上报内容高度（相对屏幕 0..1），宿主收敛抽屉 |
-| `aicode.fs.watch(path, options?, handler)` | 订阅工作区文件变更；`handler(change)` 收到 `fs.changed` 事件 payload；返回 `Promise<unsubscribe>`（页面关闭也会自动取消）。`options` 可带 `recursive`、`contextKey`；内部会调用 `fs.unwatch({subscriptionId})`；每页最多 16 个订阅（超限 `TOO_MANY_WATCHES`），ID 须匹配 `^[A-Za-z0-9_-]{1,64}$` 且唯一（否则 `PARAM_INVALID`），页面已关闭 `PAGE_CLOSED`；失败回调 `{subscriptionId, path, error:{code, message}}`（兜底 `WATCH_FAILED`） |
+| `aicode.fs.watch(path, options?, handler)` | 订阅工作区文件变更；`handler(change)` 收到 `fs.changed` 事件 payload；返回 `Promise<unsubscribe>`（页面关闭也会自动取消）。`options` 可带 `recursive`、`contextKey`、`channel`（`follow` 默认 / `local` / `remote`，通道规则同 `aicode.fs.*`）；内部会调用 `fs.unwatch({subscriptionId})`；每页最多 16 个订阅（超限 `TOO_MANY_WATCHES`），ID 须匹配 `^[A-Za-z0-9_-]{1,64}$` 且唯一（否则 `PARAM_INVALID`），页面已关闭 `PAGE_CLOSED`；失败回调 `{subscriptionId, path, error:{code, message}}`（兜底 `WATCH_FAILED`） |
 | `aicode.applyTheme(variables)` | 把主题变量写到根元素 |
 | `aicode.style.getTokens()` / `setTokens(...)` / `clearTokens()` | 读取 / 覆盖 / 清空 `styleTokens` 运行时令牌（对应桥 `style.*`）；字段同 `styleTokens` 的 22 个字段，含 `userBubbleStyle` / `assistantBubbleStyle`（9 个样式 id）；非法字段或样式 id reject `PARAM_INVALID` |
 
@@ -92,14 +92,14 @@ main {
 
 ## 与进程同名的能力
 
-页面命名空间与 `host.*` 同名能力一一对应（入参与限制相同，但 `host.chat.setModel` 没有页面封装，页面 `aicode.chat` 共 17 个方法）：
+页面命名空间与 `host.*` 同名能力一一对应（入参与限制相同，但 `host.chat.setModel` 没有页面封装，页面 `aicode.chat` 共 21 个方法）：
 
 - `aicode.app.info()` / `isForeground()`
-- `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey`，read 额外支持 `offset` / `limit`，返回 `{content, size, returned, nextOffset}`；不传 `limit` 且整文件超 512 KiB 报 `TOO_LARGE`）
-- `aicode.bash(command, options)`
-- `aicode.terminal.*`
+- `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey` 与可选 `channel`，read 额外支持 `offset` / `limit`，返回 `{content, size, returned, nextOffset}`；不传 `limit` 且整文件超 512 KiB 报 `TOO_LARGE`）
+- `aicode.bash(command, options)`：`options.timeout` 与可选 `channel`
+- `aicode.terminal.*`：`terminal.run` 接受可选 `channel`，创建的标签绑定创建时通道，后续 `poll` / `write` / `stop` / `close` 均沿用该通道
 - `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
-- `aicode.chat.*`（17 个：listSessions / createSession / listMessages / sendMessage / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 仅 `build` / `plan`（`auto` 报 `MODE_UNSUPPORTED`）；`setDraft` 支持 `at: 'cursor'`；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`；`sendMessage` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名；`resolvePlanApproval` 的 `reject` 是 `refine` 别名）
+- `aicode.chat.*`（21 个：listSessions / createSession / listMessages / sendMessage / listQueuedMessages / cancelMessage / editMessage / sendFile / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 支持 `build` / `plan` / `auto`；`sendMessage` 接受 `options.interject`，会话忙碌时默认入队、`interject: true` 改为用户插话搭车送达，返回 `{sessionId, accepted, messageId}`；`listQueuedMessages` 返回 `{sessionId, messages:[{messageId, text, createdAt, position}]}`；`cancelMessage` 接受 `options.messageId` 或 `options.all: true`，返回 `{sessionId, cancelled}`，未匹配报 `MESSAGE_NOT_FOUND`；`editMessage` 优先改排队消息（`queued: true`），否则改已落库用户消息（`queued: false`），仅 USER 角色可编辑，否则 `MESSAGE_NOT_EDITABLE`，找不到报 `MESSAGE_NOT_FOUND`；`sendFile(sessionId, path, options?)` 支持 `name` / `mimeType` / `text` / `channel`，返回 `{sessionId, messageId, fileName, path, sizeBytes, accepted}`；`setDraft` 支持 `at: 'cursor'`；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`，`getRunState` 返回 `{sessionId, run, queuedCount}`；`sendMessage` / `sendFile` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名；`resolvePlanApproval` 的 `reject` 是 `refine` 别名）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
 - `aicode.sessionSource.setMessages` / `pushEvent`
@@ -114,6 +114,8 @@ main {
 - `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义：`level` 仅 debug/info/warn/error、message ≤ 2000、`tag` ≤ 64 且缺省 `plugin:<pluginId>`）、`aicode.ui.openUrl(url)`
 - `aicode.call(method, params)`：通用入口，例如 `call('webview.login', options)` 等没有专用封装的分支都走它；`aicode.js` 里 `call` 已直接挂在 `window.aicode.call`
 
+页面侧 `aicode.fs.*`、`aicode.fs.watch`、`aicode.bash`、`aicode.terminal.run` 与 `aicode.chat.sendFile` 的 `channel` 只影响本次调用，不改变全局执行模式：`follow`（默认）/ `local` / `remote`；非远程模式显式 `remote` 报 `CHANNEL_UNAVAILABLE`，非法值报 `PARAM_INVALID`；远程模式下显式 `local` 不绑定本地工作区，工作区根回退到本地容器 HOME。
+
 页面**没有**端口映射（`host.ports.*` 仅进程侧，`aicode.call` 也不能调）。
 
 ## 事件
@@ -122,9 +124,9 @@ main {
 
 - 运行状态：`chat.run.started` / `chat.run.finished`；
 - 页面生命周期：`ui.lifecycle`；
-- 只读观察事件（13 个）：`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.session.deleted`、`chat.session.rewound`、`chat.model.changed`、`chat.mode.changed`、`chat.reasoning_effort.changed`、`chat.messages.changed`、`chat.message.edited`、`chat.messages.deleted`、`chat.approval.changed`。
+- 只读观察事件（14 个）：`app.foreground.changed`、`workspace.changed`、`chat.session.created`、`chat.session.selected`、`chat.session.deleted`、`chat.session.rewound`、`chat.model.changed`、`chat.mode.changed`、`chat.reasoning_effort.changed`、`chat.messages.changed`、`chat.queue.changed`、`chat.message.edited`、`chat.messages.deleted`、`chat.approval.changed`。
 
-观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。外部插件会话的 `chat.session.selected` / `chat.session.deleted` / `chat.session.rewound` / `chat.model.changed` / `chat.mode.changed` / `chat.reasoning_effort.changed` / `chat.message.edited` / `chat.messages.deleted` 只要工作区匹配同样投递；`chat.session.created` 的 `source` 可能为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 可能为 `user` / `agent` / `goal`，`chat.*` payload 带 `sessionSource`，外部事件另带 `pluginId` / `sourceKey`。`provider.model.added` / `provider.model.removed` 是插件进程专属 Hook，不会推送给页面。
+观察事件与同名 observe Hook 共用 payload（见 [hooks.md](hooks.md)）；宿主只投递给当前可见且属于当前工作区的页面（`app.foreground.changed` 不受工作区限制），页面隐藏或工作区不匹配时事件被丢弃且不排队，恢复显示后应主动读取当前状态。外部插件会话的 `chat.session.selected` / `chat.session.deleted` / `chat.session.rewound` / `chat.model.changed` / `chat.mode.changed` / `chat.reasoning_effort.changed` / `chat.message.edited` / `chat.messages.deleted` 只要工作区匹配同样投递；`chat.session.created` 的 `source` 可能为 `user` / `plugin` / `subagent`，`chat.mode.changed` 的 `source` 可能为 `user` / `agent` / `goal`，`chat.*` payload 带 `sessionSource`，外部事件另带 `pluginId` / `sourceKey`。`provider.model.added` / `provider.model.removed` 是插件进程专属 Hook，不会推送给页面。`chat.queue.changed` 只针对本地会话的待执行队列，入队 / 取消 / 编辑后触发，不携带消息正文，队列详情通过 `aicode.chat.listQueuedMessages` 读取。
 
 ## 14 个槽位
 

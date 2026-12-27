@@ -562,6 +562,7 @@ test("hooks：新事件被接受，chat.message.display 必须是 transform", ()
 		{ id: "effort", event: "chat.reasoning_effort.changed", handler: "hooks.effort" },
 		{ id: "edited", event: "chat.message.edited", handler: "hooks.edited" },
 		{ id: "deletedMsg", event: "chat.messages.deleted", handler: "hooks.deletedMsg" },
+		{ id: "queue", event: "chat.queue.changed", handler: "hooks.queue" },
 		{ id: "added", event: "provider.model.added", handler: "hooks.added" },
 		{ id: "removed", event: "provider.model.removed", handler: "hooks.removed" },
 	];

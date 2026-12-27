@@ -1,14 +1,23 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **106 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）等最新签名。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **110 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）、按请求执行通道 `channel` 与聊天队列方法（`sendMessage.interject` / `listQueuedMessages` / `cancelMessage` / `editMessage` / `sendFile`）等最新签名。
 
-错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`。
+错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`、`MESSAGE_NOT_FOUND`、`MESSAGE_NOT_EDITABLE`、`CHANNEL_UNAVAILABLE`。
 
 ## 路径与数据目录
 
-- 本地模式：真实绝对路径就是容器内路径（与终端一致）； SSH 模式：`host.fs.*` 操作远端路径。
+- 本地模式：真实绝对路径就是容器内路径（与终端一致）；SSH 模式：`host.fs.*` 默认操作远端路径（可用 `channel` 单次覆盖）。
 - `~` 展开到 home；裸相对路径挂到工作区根；`data://` 映射到插件自己的数据目录（卸载即清除）。
 - 路径 ≤ 1024 字符，不能修改受保护根目录。
+
+## 执行通道 channel
+
+`host.fs.*`（全部 11 个方法）、`host.bash`、`host.terminal.run` 与 `host.chat.sendFile` 支持可选 `channel`：
+
+- `follow`（默认，省略或 `null` 等价）跟随当前执行模式；`local` 固定手机本地容器；`remote` 固定当前 SSH 服务器（仅 App 处于远程模式可用，否则报 `CHANNEL_UNAVAILABLE`）。
+- 只影响本次调用，不修改全局执行模式；非字符串或非法值报 `PARAM_INVALID`。
+- 远程模式下显式 `local` 不绑定本地工作区，工作区根回退到本地容器 HOME。
+- `host.terminal.run` 创建的终端标签绑定创建时的通道，后续 `poll` / `write` / `stop` / `close` 均沿用该通道。
 
 ## 文件 `host.fs.*`（11）
 
@@ -29,8 +38,8 @@
 
 | 方法 | 入参 | 限制 |
 |---|---|---|
-| `host.bash` | `command`（≤ 4000 字符）, `timeout?` | 默认 30 秒，1–300 秒；返回 `{output, exitCode, truncated}` |
-| `host.terminal.run` | `command`, `title?` | 新建共享终端标签，页面关闭不停止 |
+| `host.bash` | `command`（≤ 4000 字符）, `timeout?`, `channel?` | 默认 30 秒，1–300 秒；返回 `{output, exitCode, truncated}` |
+| `host.terminal.run` | `command`, `title?`, `channel?` | 新建共享终端标签并绑定创建时的通道，页面关闭不停止 |
 | `host.terminal.poll` | `tabId`, `offset` | 只保留最近 128 KiB；返回 `{output, offset, state, exitCode?, truncated}`，`state` 为 `running` / `finished` / `cancelled`，命令结束后返回真实 `exitCode`（被 `terminal.stop` 中断为 `cancelled`），输出中宿主追加的退出标记行会被剥离 |
 | `host.terminal.write` | `tabId`, `text`, `appendNewline?` | 文本 ≤ 4000 字符 |
 | `host.terminal.stop` | `tabId` | Ctrl-C，2 秒未退则关闭 |
@@ -49,27 +58,33 @@
 
 `host.ports.forward` 接受官方形状 `{ port, localPort?, host? }`（`port` 为服务器侧目标端口 1–65535，默认 `host` 为 `127.0.0.1`，`localPort` 是期望的手机侧端口，实际以返回为准），兼容旧字段 `requestedPort` / `targetHost` / `targetPort`；返回 `{ id, localPort, remoteHost, remotePort, url, direct }`（`url = http://127.0.0.1:<localPort>`，`direct` 当前恒为 `false`），并附带旧字段 `requestedPort` / `targetHost` / `targetPort`。同一插件对同一 `host:port` 重复 `forward` 会复用已有映射。`host.ports.close` 用 `{ id }` 关闭（兼容旧字段 `port` / `requestedPort`）→ `{ closed }`；`host.ports.list` → 上述完整映射对象数组。仅绑定 `127.0.0.1`，进程退出时全部回收。
 
-## 聊天与会话 `host.chat.*`（18）
+## 聊天与会话 `host.chat.*`（22）
 
 全部限定当前工作区。
 
 | 方法 | 关键参数 | 说明 |
 |---|---|---|
 | `listSessions` | `includeSubagents?`, `limit?` | 会话列表 |
-| `createSession` | `title?`, `mode?` | 新建会话；`mode` 仅 `build` / `plan`，`auto` 返回 `MODE_UNSUPPORTED` |
+| `createSession` | `title?`, `mode?` | 新建会话；`mode` 支持 `build` / `plan` / `auto` |
 | `listMessages` | `sessionId`, `limit`, `before` / `after` 二选一 | 历史消息，`hasMore` 指示分页 |
-| `sendMessage` | `sessionId`, `text` | 真正发送一轮对话，消耗 token |
+| `sendMessage` | `sessionId`, `text`, `interject?` | 真正发送一轮对话，消耗 token；`text` ≤ 32000 字符；返回 `{sessionId, messageId, accepted}`；会话忙碌时默认入队等待，`interject: true` 改为用户插话搭车送达（空闲时按普通发送；忙碌时下一批工具结果送达，本轮无工具调用则结束后开新一轮） |
+| `listQueuedMessages` | `sessionId` | 查看当前待执行队列；返回 `{sessionId, messages: [{messageId, text, createdAt, position}]}` |
+| `cancelMessage` | `sessionId`, `messageId?` 或 `all?` | 取消排队消息；`all: true` 清空队列，否则必须给 `messageId`，未匹配报 `MESSAGE_NOT_FOUND`；返回 `{sessionId, cancelled}`（`cancelled` 为取消数量） |
+| `editMessage` | `sessionId`, `messageId`, `text` | 编辑消息；`text` 非空且 ≤ 32000 字符；优先改排队消息（`queued: true`），否则编辑已落库的用户消息（`queued: false`，非 USER 角色报 `MESSAGE_NOT_EDITABLE`，找不到报 `MESSAGE_NOT_FOUND`）；返回 `{sessionId, messageId, queued, ok}` |
+| `sendFile` | `sessionId`, `path`, `name?`, `mimeType?`, `text?`, `channel?` | 按 `channel` 读取源文件并作为附件发送；文件不存在或不是文件报 `NOT_FOUND`，超过「发送文件大小上限」报 `TOO_LARGE`；返回 `{sessionId, messageId, fileName, path, sizeBytes, accepted}` |
 | `setDraft` | `sessionId?`, `text`, `append?`, `at?` | `at: "cursor"` 写入当前光标 / 选区；返回 `{sessionId?, accepted}` |
 | `stop` / `openSession` | `sessionId` | 中止当前轮次 / 切换会话；返回 `{sessionId, accepted}` |
 | `getSession` | `sessionId` | 会话详情 |
 | `setModel` | `sessionId`, `providerId`, `model` | 切换会话模型 |
 | `renameSession` / `pinSession` / `deleteSession` | `sessionId`（改名带 `title`，置顶带 `pinned`） | 改名 / 置顶返回 `{ok, session}`；删除返回 `{sessionId, accepted}` |
-| `getRunState` | `sessionId` | 当前运行态 |
+| `getRunState` | `sessionId` | 返回 `{sessionId, run, queuedCount}`；`queuedCount` 为当前待执行排队消息数 |
 | `waitForRun` | `sessionId`, `timeoutMs?` | 等本轮结束，返回 `{sessionId, timedOut, run}`，`timedOut` 表示超时；`timeoutMs` 默认 120000，范围 1000–600000 |
 | `listApprovals` | `sessionId` | 返回 `{sessionId, tool, question, plan}`，无待处理项为 `null` |
 | `resolveToolApproval` | `sessionId`, `requestId`, `choice` | `once` / `allow` / `always` / `reject` / `deny` |
 | `resolveQuestion` | `sessionId`, `requestId`, `answers: [{question, selected: [...], customText?}]` | 回答问答卡；`customText` 去空白非空时 ≤ 2000 字符；无待答问题抛 `APPROVAL_NOT_FOUND` |
 | `resolvePlanApproval` | `sessionId`, `requestId`, `choice` | 计划确认 |
+
+`sendMessage` / `sendFile` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活（否则 `CHAT_UI_UNAVAILABLE`）；聊天页请求队列已满返回 `CHAT_BUSY`。`sendFile` 未传 `text` 时使用宿主默认的「已接收文件：<fileName>（<containerPath>）」文案。
 
 ## 模型句柄 `host.model.*`（7，需 `contributes.modelAccess`）
 

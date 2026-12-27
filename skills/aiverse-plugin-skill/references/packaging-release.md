@@ -121,7 +121,7 @@ node scripts/plugin_release.ts . --check
 
 - **本地 zip 导入**：「设置 → 插件 → 右上角 +」→「从本地导入」→ 选 zip → 安装预览（列出全部贡献与授权项）→ 确认。
 - **仓库或链接导入**：「设置 → 插件 → 右上角 +」→「从仓库或链接导入」：
-  - 仓库模式支持 `owner/repo`、`https://github.com/owner/repo` 以及 Releases / tree 子页地址；读取仓库非草稿 Release 中 `{id}_{version}.zip` 资产，同 ID 取最高版本（正式版优先于预发布版）。仓库包含多个插件时列出供选择，只有一个时直接进入安装预览；找不到符合命名规则的资产会提示未找到可安装版本。
+  - 仓库模式支持 `owner/repo`、`https://github.com/owner/repo` 以及 releases / tree / blob / issues / pulls 子页地址；读取仓库非草稿 Release 中 `{id}_{version}.zip` 资产。Release 被标记为预发布或版本带预发布后缀时按预发布版处理，同 ID 取最高版本（正式版优先于预发布版，全部为预发布版时才回退预发布版）。仓库包含多个插件时列出供选择，只有一个时直接进入安装预览；找不到符合命名规则的资产会提示未找到可安装版本。下载后校验包内清单 `id` / `version` 与所选 Release 资产声明一致、`repository` 与本次输入的仓库一致，不一致按 `CONTENT_INVALID` 拒绝，不进入预览。
   - 链接模式支持任意 `http(s)` 插件包下载直链及 GitHub Release 资产链接（`https://github.com/owner/repo/releases/download/...`），下载后走同一套安装预览。
   - 非官方 GitHub 仓库会在输入框下方显示第三方代码风险提示；来源显示为 GitHub 仓库或插件包直链。
 - **深链导入**：`aiverse://plugin?url=<zip 直链>`，必须是 http(s) 直链（宿主用 `HttpURLConnection` 下载，会跟随重定向最多 2 次、不限制域名），服务端要允许下载；下载到缓存后走与「＋ 导入」完全相同的预览确认流程，安装成功后跳到已安装列表。
@@ -179,14 +179,15 @@ node scripts/plugin_release.ts . --check
 |---|---|---|
 | 插件页没有「开发中」标签，或 `~/.aiverse/plugin-dev` 不存在 | 「开发者侧载」未开启；宿主不会自动建目录 | 设置 → 插件 → 右上角 ⚙ → 打开「开发者侧载」，再 `mkdir -p ~/.aiverse/plugin-dev/<目录名>` |
 | `FIELD_INVALID: contributes.xxx` / `UNSUPPORTED_CONTRIBUTION` | 贡献键拼错或旧宿主不认识；`themes`、`sessions`、`executionBackends`、`workflows` 都是 1.1.0 才有的贡献 | 对照 manifest 的 25 个键；新贡献把 `engines.pluginApi` 提到 `^1.1.0`；主题包只能有 `themes`（1–8 项） |
-| `FIELD_INVALID: hooks[i].event` | 事件名拼错或不在当前清单事件全集内 | 对照 hooks 的 34 个事件表 |
+| `FIELD_INVALID: hooks[i].event` | 事件名拼错或不在当前清单事件全集内 | 对照 hooks 的 35 个事件表 |
 | `hook.mode` 不匹配 | transform 事件写成 observe / review（含 `chat.message.display` 必须是 transform） | 按事件表改 `mode` |
 | `chat.message.display` 不生效 | 未在插件详情打开「聊天展示授权」，或插件升级/重装后授权代次不匹配 | 到插件详情重新打开开关；确认返回的是 `{replacements:[...]}` 且 token 使用本插件命名空间的 `{{AICODE_REDACT:<pluginId>:<id>}}` |
 | 主题包安装提示 `CONTENT_INVALID` | 主题 JSON 字段/颜色/亮度不合法，或引用的图标/背景资产缺失、超限，或清单混入其它贡献 | 对照 [themes.md](themes.md) 检查 `schemaVersion`、`#RRGGBB`、亮度、尺寸与资产路径；去掉 `runtime` / `configPage` / 其它贡献 |
 | 安装被拒：`FILE_MISSING` | 清单引用的页面 / schema / 入口不在包里 | 补进 zip，注意大小写 |
 | 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
 | 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
-| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 106 个方法 |
+| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 110 个方法 |
+| `CHANNEL_UNAVAILABLE` | 当前不是远程 SSH 模式，却显式传了 `channel: "remote"` | 先在 App 切到远程模式，或省略 `channel` / 改用 `follow` / `local` |
 | `METHOD_UNKNOWN` | 用了旧 SDK 或不支持的方法名；当前 SDK 已放行 7 种方法 | 升级 SDK / 手写分发；确认调用的是 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke` |
 | 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |
 | 插件被熔断 | 连续 3 次 hook 失败 | 修 handler；等 60 秒自动恢复 |

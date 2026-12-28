@@ -527,6 +527,30 @@ test("themes：不需要 runtime，纯主题插件可安装且校验 JSON 规格
 	assert.ok(badResult.errors.some((issue) => issue.code === "CONTENT_INVALID" && /opacity/.test(issue.message)));
 });
 
+test("themes：iconColors 允许单侧为空对象，只要另一侧至少有一个角色色", () => {
+	const manifest = baseManifest();
+	delete manifest.runtime;
+	manifest.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
+	const validDir = writePlugin(manifest, {
+		"themes/midnight.json": JSON.stringify({
+			schemaVersion: 1,
+			name: "Colors",
+			iconColors: { light: {}, dark: { normal: "#112233" } },
+		}),
+	});
+	const valid = lintPlugin(validDir);
+	assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+
+	const emptyDir = writePlugin(manifest, {
+		"themes/midnight.json": JSON.stringify({
+			schemaVersion: 1,
+			name: "Colors",
+			iconColors: { light: {} },
+		}),
+	});
+	assert.ok(lintPlugin(emptyDir).errors.some((issue) => issue.code === "CONTENT_INVALID"));
+});
+
 test("themes：glyphs 接受归一化 Feather 图形名与 * 兜底，拒绝未知或重复键", () => {
 	const manifest = baseManifest();
 	delete manifest.runtime;

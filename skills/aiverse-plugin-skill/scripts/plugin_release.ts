@@ -3183,17 +3183,19 @@ function checkThemeSpec(parsed: unknown, ref: FileRef, dir: string, errors: Issu
 			const modes = ["light", "dark"].filter((mode) => parsed.iconColors[mode] !== undefined);
 			if (modes.length === 0) fail("iconColors 至少要有 light 或 dark");
 			else supplies = true;
+			let hasRoleColor = false;
 			for (const mode of modes) {
 				const group = parsed.iconColors[mode];
 				if (!lintIsObject(group)) fail(`iconColors.${mode} 必须是对象`);
 				else {
-					if (Object.keys(group).length === 0) fail(`iconColors.${mode} 不能为空`);
 					for (const [key, value] of Object.entries(group)) {
 						if (!["normal", "muted", "selected"].includes(key)) fail(`iconColors.${mode}.${key} 不支持`);
 						else if (typeof value !== "string" || !THEME_COLOR.test(value)) fail(`iconColors.${mode}.${key} 必须是 #RRGGBB`);
+						else hasRoleColor = true;
 					}
 				}
 			}
+			if (modes.length > 0 && !hasRoleColor) fail("iconColors 至少要填写一个角色色");
 		}
 	}
 	if (parsed.terminal !== undefined) {

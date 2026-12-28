@@ -527,6 +527,38 @@ test("themes：不需要 runtime，纯主题插件可安装且校验 JSON 规格
 	assert.ok(badResult.errors.some((issue) => issue.code === "CONTENT_INVALID" && /opacity/.test(issue.message)));
 });
 
+test("themes：glyphs 接受归一化 Feather 图形名与 * 兜底，拒绝未知或重复键", () => {
+	const manifest = baseManifest();
+	delete manifest.runtime;
+	manifest.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
+	const validDir = writePlugin(manifest, {
+		"themes/midnight.json": JSON.stringify({
+			schemaVersion: 1,
+			name: "Glyphs",
+			glyphs: {
+				Trash2: { file: "assets/trash.png" },
+				"*": { lightColor: "#112233" },
+			},
+		}),
+		"assets/trash.png": "fake-png-bytes",
+	});
+	const valid = lintPlugin(validDir);
+	assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+
+	for (const glyphs of [
+		{ "not-an-icon": { lightColor: "#112233" } },
+		{ Trash2: { lightColor: "#112233" }, "trash-2": { lightColor: "#334455" } },
+		{ "bad/key": { lightColor: "#112233" } },
+		{ search: {} },
+	]) {
+		const dir = writePlugin(manifest, {
+			"themes/midnight.json": JSON.stringify({ schemaVersion: 1, name: "Glyphs", glyphs }),
+		});
+		const result = lintPlugin(dir);
+		assert.ok(result.errors.some((issue) => issue.code === "CONTENT_INVALID"), JSON.stringify(glyphs));
+	}
+});
+
 test("themes：1–8 项且必须是纯主题清单", () => {
 	const pure = baseManifest();
 	delete pure.runtime;

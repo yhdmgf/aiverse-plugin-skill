@@ -337,7 +337,7 @@
 
 - 引用型数组，**1–8 项**；每项只允许 `id`、`file`，`file` 必须是包内 `.json` 文件。
 - 声明非空 `themes` 时必须是**纯主题清单**：禁止顶层 `runtime`、`configPage` 与 `contributes.configPage`，也禁止再声明 skills / agents / languages / completions / languageServers / workspaceTools / uiEntries / dashboards / modes / tools / hooks / mcp / executionBackends / workflows / sessions / sessionSources / shizuku / overlay / backup / modelAccess / providers / styleTokens（分别报 `FIELD_INVALID` / `UNSUPPORTED_CONTRIBUTION`）。
-- 主题 JSON 格式（`schemaVersion: 1`、`app` / `icons` / `iconColors` / `terminal` / `editor` / `background`）、亮度与资产限制见 [themes.md](themes.md)。
+- 主题 JSON 格式（`schemaVersion: 1`、`app` / `icons` / `glyphs` / `iconColors` / `terminal` / `editor` / `background`）、亮度与资产限制见 [themes.md](themes.md)。
 - **不需要 `runtime`**；安装/加载时解析并校验 JSON 与资产，失败报 `CONTENT_INVALID`；无需进程即可在设置中按槽位选用。
 
 ### 授权对象：shizuku / ssh / backup / modelAccess

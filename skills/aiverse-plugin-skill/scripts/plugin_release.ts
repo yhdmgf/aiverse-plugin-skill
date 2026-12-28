@@ -2992,6 +2992,56 @@ function checkJsonContent(filePath: string, ref: FileRef, dir: string, errors: I
 
 const THEME_COLOR = /^#[0-9a-fA-F]{6}$/;
 const THEME_ICON_KEY = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
+const FEATHER_ICON_NAMES = new Set([
+	"activity", "airplay", "alert-circle", "alert-octagon", "alert-triangle", "align-center", "align-justify",
+	"align-left", "align-right", "anchor", "aperture", "archive", "arrow-down", "arrow-down-circle",
+	"arrow-down-left", "arrow-down-right", "arrow-left", "arrow-left-circle", "arrow-right",
+	"arrow-right-circle", "arrow-up", "arrow-up-circle", "arrow-up-left", "arrow-up-right", "at-sign", "award",
+	"bar-chart", "bar-chart-2", "battery", "battery-charging", "bell", "bell-off", "bluetooth", "bold", "book",
+	"book-open", "bookmark", "box", "briefcase", "calendar", "camera", "camera-off", "cast", "check",
+	"check-circle", "check-square", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
+	"chevrons-down", "chevrons-left", "chevrons-right", "chevrons-up", "chrome", "circle", "clipboard",
+	"clock", "cloud", "cloud-drizzle", "cloud-lightning", "cloud-off", "cloud-rain", "cloud-snow", "code",
+	"codepen", "codesandbox", "coffee", "columns", "command", "compass", "copy", "corner-down-left",
+	"corner-down-right", "corner-left-down", "corner-left-up", "corner-right-down", "corner-right-up",
+	"corner-up-left", "corner-up-right", "cpu", "credit-card", "crop", "crosshair", "database", "delete",
+	"disc", "divide", "divide-circle", "divide-square", "dollar-sign", "download", "download-cloud",
+	"dribbble", "droplet", "edit", "edit-2", "edit-3", "external-link", "eye", "eye-off", "facebook",
+	"fast-forward", "feather", "figma", "file", "file-minus", "file-plus", "file-text", "film", "filter",
+	"flag", "folder", "folder-minus", "folder-plus", "framer", "frown", "gift", "git-branch", "git-commit",
+	"git-merge", "git-pull-request", "github", "gitlab", "globe", "grid", "hard-drive", "hash", "headphones",
+	"heart", "help-circle", "hexagon", "home", "image", "inbox", "info", "instagram", "italic", "key",
+	"layers", "layout", "life-buoy", "link", "link-2", "linkedin", "list", "loader", "lock", "log-in",
+	"log-out", "mail", "map", "map-pin", "maximize", "maximize-2", "meh", "menu", "message-circle",
+	"message-square", "mic", "mic-off", "minimize", "minimize-2", "minus", "minus-circle", "minus-square",
+	"monitor", "moon", "more-horizontal", "more-vertical", "mouse-pointer", "move", "music", "navigation",
+	"navigation-2", "octagon", "package", "paperclip", "pause", "pause-circle", "pen-tool", "percent", "phone",
+	"phone-call", "phone-forwarded", "phone-incoming", "phone-missed", "phone-off", "phone-outgoing",
+	"pie-chart", "play", "play-circle", "plus", "plus-circle", "plus-square", "pocket", "power", "printer",
+	"radio", "refresh-ccw", "refresh-cw", "repeat", "rewind", "rotate-ccw", "rotate-cw", "rss", "save",
+	"scissors", "search", "send", "server", "settings", "share", "share-2", "shield", "shield-off",
+	"shopping-bag", "shopping-cart", "shuffle", "sidebar", "skip-back", "skip-forward", "slack", "slash",
+	"sliders", "smartphone", "smile", "speaker", "square", "star", "stop-circle", "sun", "sunrise", "sunset",
+	"tablet", "tag", "target", "terminal", "thermometer", "thumbs-down", "thumbs-up", "toggle-left",
+	"toggle-right", "tool", "trash", "trash-2", "trello", "trending-down", "trending-up", "triangle", "truck",
+	"tv", "twitch", "twitter", "type", "umbrella", "underline", "unlock", "upload", "upload-cloud", "user",
+	"user-check", "user-minus", "user-plus", "user-x", "users", "video", "video-off", "voicemail", "volume",
+	"volume-1", "volume-2", "volume-x", "watch", "wifi", "wifi-off", "wind", "x", "x-circle", "x-octagon",
+	"x-square", "youtube", "zap", "zap-off", "zoom-in", "zoom-out",
+]);
+
+const THEME_GLYPH_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+function normalizeFeatherGlyphName(raw: string): string {
+	let out = "";
+	for (const ch of raw.trim()) {
+		if (ch === "_" || ch === " " || ch === "-") out += "-";
+		else if (ch >= "A" && ch <= "Z") out += "-" + ch.toLowerCase();
+		else if (ch >= "0" && ch <= "9") out += "-" + ch;
+		else out += ch;
+	}
+	return out.replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+}
 const THEME_EDITOR_COLORS = [
 	"background", "foreground", "comment", "string", "keyword", "number",
 	"function", "type", "variable", "constant", "operator",
@@ -3031,7 +3081,7 @@ function checkThemeSpec(parsed: unknown, ref: FileRef, dir: string, errors: Issu
 		fail("必须是 JSON 对象");
 		return;
 	}
-	const allowed = new Set(["schemaVersion", "name", "app", "icons", "iconColors", "terminal", "editor", "background"]);
+	const allowed = new Set(["schemaVersion", "name", "app", "icons", "glyphs", "iconColors", "terminal", "editor", "background"]);
 	for (const key of Object.keys(parsed)) if (!allowed.has(key)) fail(`不支持的字段 ${key}`);
 	if (parsed.schemaVersion !== 1) fail("schemaVersion 必须为 1");
 	if (typeof parsed.name !== "string" || !parsed.name.trim() || parsed.name.length > 80 || /[\u0000-\u001f\u007f]/.test(parsed.name)) {
@@ -3092,6 +3142,37 @@ function checkThemeSpec(parsed: unknown, ref: FileRef, dir: string, errors: Issu
 				if (typeof icon.file === "string") {
 					const problem = checkThemeAsset(dir, icon.file, ["png", "webp"], FILE_LIMITS.themeIcon);
 					if (problem) fail(`icons.${key}.file ${problem}`);
+				}
+			}
+		}
+	}
+	if (parsed.glyphs !== undefined) {
+		if (!lintIsObject(parsed.glyphs)) fail("glyphs 必须是对象");
+		else {
+			const entries = Object.entries(parsed.glyphs);
+			if (entries.length > 0) supplies = true;
+			if (entries.length > 256) fail("glyphs 最多 256 项");
+			const seenGlyphs = new Set<string>();
+			for (const [rawKey, icon] of entries) {
+				const key = rawKey === "*" ? "*" : normalizeFeatherGlyphName(rawKey);
+				if (key.length > 80 || (key !== "*" && !THEME_GLYPH_KEY.test(key))) fail(`glyphs.${rawKey} 键名不合法`);
+				else if (key !== "*" && !FEATHER_ICON_NAMES.has(key)) fail(`glyphs.${rawKey} 不是内置 Feather 图形名`);
+				if (seenGlyphs.has(key)) fail(`glyphs.${rawKey} 归一化后与其它键重复`);
+				seenGlyphs.add(key);
+				if (!lintIsObject(icon)) {
+					fail(`glyphs.${rawKey} 必须是对象`);
+					continue;
+				}
+				for (const field of ["file", "lightColor", "darkColor"]) {
+					if (icon[field] !== undefined && typeof icon[field] !== "string") fail(`glyphs.${rawKey}.${field} 必须是字符串`);
+				}
+				if (icon.file === undefined && icon.lightColor === undefined && icon.darkColor === undefined) fail(`glyphs.${rawKey} 至少要 file / lightColor / darkColor 之一`);
+				for (const field of ["lightColor", "darkColor"]) {
+					if (icon[field] !== undefined && !THEME_COLOR.test(icon[field] as string)) fail(`glyphs.${rawKey}.${field} 必须是 #RRGGBB`);
+				}
+				if (typeof icon.file === "string") {
+					const problem = checkThemeAsset(dir, icon.file, ["png", "webp"], FILE_LIMITS.themeIcon);
+					if (problem) fail(`glyphs.${rawKey}.file ${problem}`);
 				}
 			}
 		}
@@ -3168,7 +3249,7 @@ function checkThemeSpec(parsed: unknown, ref: FileRef, dir: string, errors: Issu
 			}
 		}
 	}
-	if (!supplies) fail("至少要提供 app / icons / iconColors / terminal / editor / background 之一");
+	if (!supplies) fail("至少要提供 app / icons / glyphs / iconColors / terminal / editor / background 之一");
 }
 
 function walkPackage(dir: string): { files: { path: string; bytes: number }[]; skipped: string[] } {

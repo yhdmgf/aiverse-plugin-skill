@@ -69,7 +69,7 @@
 
 - 以上至少提供一个外观槽位（`app` / `icons` / `glyphs` / `iconColors` / `terminal` / `editor` / `background` 任一有数据），否则报 `CONTAINS_INVALID`（`theme: no appearance data`）。
 - `icons` / `glyphs` 中只填 `file` 的图标按图片原色显示；按当前明暗模式取 `lightColor` / `darkColor` 着色，当前模式未配置对应颜色时位图保留原色。
-- 图标按以下顺序取值：`icons` 位置键（仅覆盖宿主已接入且列出的位置键）→ `glyphs` 图形名（同一 Feather 内置图形的所有使用点共享）→ `glyphs["*"]`（未列出的 Feather 图形兜底）→ 带位置键调用时应用 `iconColors` 角色色 → 内置图标。`iconColors` 不会给主题自带的位图着色。
+- 图标按以下顺序取值：`icons` 位置键（仅覆盖宿主已接入且列出的位置键）→ `glyphs` 图形名（同一 Feather 内置图形的所有使用点共享）→ `glyphs["*"]`（未列出的 Feather 图形兜底）→ 带位置键调用时应用 `iconColors` 角色色 → 内置图标。`iconColors` 不会给主题自带的位图着色；未落入上述匹配的内置图标、品牌与警示图标保持内置。
 - 所有资产路径：长度 1–200、最多 8 层、不含反斜杠/控制字符、不能有空段/`.`/`..`，且解析后必须仍在主题文件所在插件目录内；文件必须存在且非空。
 - 颜色统一 `#RRGGBB`（6 位 hex）。`app` 与 `editor` 的底色亮度检查用于宿主判断明暗主题。
 

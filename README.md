@@ -1,6 +1,6 @@
 # AiVerse Plugin Skill
 
-面向 [AiVerse](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个槽位值（13 个界面槽位 + `backup.data` 数据槽）、35 个 Hook、110 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板、自定义工作模式、聊天队列与按请求执行通道），配套零依赖的发布流水线工具（内置清单与索引校验）。
+面向 面向 [aiverse 1.0.8（插件 API 1.1.0，SDK 0.3.0）](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个槽位值（13 个界面槽位 + `backup.data` 数据槽）、35 个 Hook、110 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板、自定义工作模式、聊天队列与按请求执行通道），配套零依赖的发布流水线工具（内置清单与索引校验）。
 
 ## 功能特性
 

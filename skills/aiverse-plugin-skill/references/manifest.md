@@ -430,7 +430,6 @@
 | `FILE_MISSING` | 清单引用的文件不存在或逃出插件目录 |
 | `CONTENT_INVALID` | 文件过大、JSON 结构不对、技能正文为空、子代理绑定了模型、主题包 JSON / 资产非法或缺失 |
 | `REPOSITORY_MISMATCH` | 商店安装时清单 `repository` 与索引条目不一致 |
-| `THEME_DEV_UNSUPPORTED` | 主题包插件不能在开发模式下登记 |
 | `DEV_DEPENDENCIES_MISSING` | 开发项目声明的依赖尚未在项目目录安装 |
 | `DEV_BUILD_FAILED` | 开发项目自动构建失败 |
 

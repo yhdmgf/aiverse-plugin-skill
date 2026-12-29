@@ -1,14 +1,14 @@
 ---
 name: aiverse-plugin-skill
 version: 0.5.0
-description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse 插件源码（插件 API 1.1.0，SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode；已同步 PR #863 插件自定义模式、PR #865 气泡样式令牌与 PR #879 的聊天队列 / sendFile / 按请求执行通道 channel / createSession auto 模式 / 仓库导入安装校验、主题包 glyphs 图形图标；依赖默认 npm，可切 pnpm）。"
+description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进制 IPC 进程运行时 + WebView 页面桥。用于开发 AiVerse 工具、Hook、外部会话源、主题包插件、执行后端、Agent 工作流、技能/子代理、MCP、编辑器语法与补全、LSP、插件页面、设置页、系统浮层与样式插件；含清单校验、侧载打包与商店发布前检查。适配 AiVerse 插件实现（插件 API 1.1.0，SDK 0.3.0；页面桥命名按 PR #823 统一为 aicode；已同步 PR #863 插件自定义模式、PR #865 气泡样式令牌与 PR #879 的聊天队列 / sendFile / 按请求执行通道 channel / createSession auto 模式 / 仓库导入安装校验、主题包 glyphs 图形图标；依赖默认 npm，可切 pnpm）。"
 ---
 
 # AiVerse 插件开发指南
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse 插件源码（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823；插件自定义模式与气泡样式令牌对应 PR #863 / #865（均已合并）；已同步开放 PR #879 的聊天队列、`sendFile`、按请求执行通道 `channel`、`createSession` 的 `auto` 模式与仓库导入安装校验）。本指南的字段、上限与行为**以宿主实际实现与 SDK 类型声明为准**。
+适配 AiVerse 插件实现（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823；插件自定义模式与气泡样式令牌对应 PR #863 / #865（均已合并）；已同步 PR #879 的聊天队列、`sendFile`、按请求执行通道 `channel`、`createSession` 的 `auto` 模式与仓库导入安装校验；支持在文件管理器「打开方式」打开 zip 或由其它应用分享 zip 导入插件；已适配 PR #910 配套的 Lucide 补充图标）。本指南的字段、上限与行为**以宿主实际实现与 SDK 类型声明为准**。
 
 ## 模块参考文档
 

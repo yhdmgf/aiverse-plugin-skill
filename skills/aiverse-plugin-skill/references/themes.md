@@ -61,7 +61,7 @@
 | `name` | 是 | 1–80 字符，不含 ISO 控制字符 |
 | `app` | 否 | `{ light, dark }`，各 10 个 `#RRGGBB` 种子色：`primary`、`secondary`、`tertiary`、`background`、`surface`、`surfaceVariant`、`onSurface`、`onSurfaceVariant`、`outline`、`outlineVariant`；`light.background` 亮度必须 ≥ 0.5，`dark.background` 亮度必须 < 0.5 |
 | `icons` | 否 | 最多 256 项；key 符合 `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$`（至少一个点，如 `chat.menu`）且 ≤ 80 字符；每项含 `file?`（.png/.webp ≤ 256 KiB，最大边 ≤ 256 px，必须带透明通道）、`lightColor?`、`darkColor?` 至少一个；颜色必须是 `#RRGGBB` |
-| `glyphs` | 否 | 最多 256 项；键为 Feather 图形名（如 `search`、`trash-2`，大小写、下划线、空格与连字符不敏感；归一化为小写 kebab-case，大写与数字前补 `-`，如 `Trash2` → `trash-2`）或 `*` 兜底，归一化后键长 ≤ 80；每项含 `file?`（.png/.webp ≤ 256 KiB，最大边 ≤ 256 px，必须带透明通道）、`lightColor?`、`darkColor?` 至少一个；颜色必须是 `#RRGGBB`；未知图形名或归一化后重复的键会校验失败 |
+| `glyphs` | 否 | 最多 256 项；键为内置图形名（Feather 及 Lucide 补充图形，如 `search`、`trash-2`、`pin`、`octagon-alert`，大小写、下划线、空格与连字符不敏感；归一化为小写 kebab-case，大写与数字前补 `-`，如 `Trash2` → `trash-2`）或 `*` 兜底，归一化后键长 ≤ 80；每项含 `file?`（.png/.webp ≤ 256 KiB，最大边 ≤ 256 px，必须带透明通道）、`lightColor?`、`darkColor?` 至少一个；颜色必须是 `#RRGGBB`；未知图形名或归一化后重复的键会校验失败 |
 | `iconColors` | 否 | `{ light?, dark? }`，每组可选 `normal`、`muted`、`selected` 三个 `#RRGGBB`；两组不能同时为空 |
 | `terminal` | 否 | `{ background, foreground, cursor, ansi[16] }`，全部 `#RRGGBB`；`ansi` 必须恰好 16 个 |
 | `editor` | 否 | `{ light?, dark? }` 至少一个；每组必填 `background`、`foreground`、`comment`、`string`、`keyword`、`number`、`function`、`type`、`variable`、`constant`、`operator`，可选 `selection`；`light.background` 亮度 ≥ 0.5，`dark.background` 亮度 < 0.5 |
@@ -69,7 +69,7 @@
 
 - 以上至少提供一个外观槽位（`app` / `icons` / `glyphs` / `iconColors` / `terminal` / `editor` / `background` 任一有数据），否则报 `CONTAINS_INVALID`（`theme: no appearance data`）。
 - `icons` / `glyphs` 中只填 `file` 的图标按图片原色显示；按当前明暗模式取 `lightColor` / `darkColor` 着色，当前模式未配置对应颜色时位图保留原色。
-- 图标按以下顺序取值：`icons` 位置键（仅覆盖宿主已接入且列出的位置键）→ `glyphs` 图形名（同一 Feather 内置图形的所有使用点共享）→ `glyphs["*"]`（未列出的 Feather 图形兜底）→ 带位置键调用时应用 `iconColors` 角色色 → 内置图标。`iconColors` 不会给主题自带的位图着色；未落入上述匹配的内置图标、品牌与警示图标保持内置。
+- 图标按以下顺序取值：`icons` 位置键（仅覆盖宿主已接入且列出的位置键）→ `glyphs` 图形名（同一内置图形的所有使用点共享）→ `glyphs["*"]`（未列出的内置图形兜底）→ 带位置键调用时应用 `iconColors` 角色色 → 内置图标。`iconColors` 不会给主题自带的位图着色；未落入上述匹配的内置图标、品牌与警示图标保持内置。
 - 所有资产路径：长度 1–200、最多 8 层、不含反斜杠/控制字符、不能有空段/`.`/`..`，且解析后必须仍在主题文件所在插件目录内；文件必须存在且非空。
 - 颜色统一 `#RRGGBB`（6 位 hex）。`app` 与 `editor` 的底色亮度检查用于宿主判断明暗主题。
 

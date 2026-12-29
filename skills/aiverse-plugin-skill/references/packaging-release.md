@@ -119,7 +119,7 @@ node scripts/plugin_release.ts . --check
 
 ## 五、导入验证
 
-- **本地 zip 导入**：「设置 → 插件 → 右上角 +」→「从本地导入」→ 选 zip → 安装预览（列出全部贡献与授权项）→ 确认。
+- **本地 zip 导入**：「设置 → 插件 → 右上角 +」→「从本地导入」→ 选 zip → 安装预览（列出全部贡献与授权项）→ 确认。也可在文件管理器中用「打开方式」打开 zip，或在其它应用把 zip 分享给 AiVerse，直接进入同一导入流程。
 - **仓库或链接导入**：「设置 → 插件 → 右上角 +」→「从仓库或链接导入」：
   - 仓库模式支持 `owner/repo`、`https://github.com/owner/repo` 以及 releases / tree / blob / issues / pulls 子页地址；读取仓库非草稿 Release 中 `{id}_{version}.zip` 资产。Release 被标记为预发布或版本带预发布后缀时按预发布版处理，同 ID 取最高版本（正式版优先于预发布版，全部为预发布版时才回退预发布版）。仓库包含多个插件时列出供选择，只有一个时直接进入安装预览；找不到符合命名规则的资产会提示未找到可安装版本。下载后校验包内清单 `id` / `version` 与所选 Release 资产声明一致、`repository` 与本次输入的仓库一致，不一致按 `CONTENT_INVALID` 拒绝，不进入预览。
   - 链接模式支持任意 `http(s)` 插件包下载直链及 GitHub Release 资产链接（`https://github.com/owner/repo/releases/download/...`），下载后走同一套安装预览。

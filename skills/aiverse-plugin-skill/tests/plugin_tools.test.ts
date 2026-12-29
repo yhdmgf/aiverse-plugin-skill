@@ -551,7 +551,7 @@ test("themes：iconColors 允许单侧为空对象，只要另一侧至少有一
 	assert.ok(lintPlugin(emptyDir).errors.some((issue) => issue.code === "CONTENT_INVALID"));
 });
 
-test("themes：glyphs 接受归一化 Feather 图形名与 * 兜底，拒绝未知或重复键", () => {
+test("themes：glyphs 接受归一化内置图形名（Feather + Lucide 补充）与 * 兜底，拒绝未知或重复键", () => {
 	const manifest = baseManifest();
 	delete manifest.runtime;
 	manifest.contributes = { themes: [{ id: "midnight", file: "themes/midnight.json" }] };
@@ -561,6 +561,8 @@ test("themes：glyphs 接受归一化 Feather 图形名与 * 兜底，拒绝未�
 			name: "Glyphs",
 			glyphs: {
 				Trash2: { file: "assets/trash.png" },
+				OctagonAlert: { darkColor: "#445566" },
+				PinOff: { lightColor: "#778899" },
 				"*": { lightColor: "#112233" },
 			},
 		}),

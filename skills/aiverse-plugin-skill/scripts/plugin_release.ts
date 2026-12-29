@@ -3030,6 +3030,11 @@ const FEATHER_ICON_NAMES = new Set([
 	"x-square", "youtube", "zap", "zap-off", "zoom-in", "zoom-out",
 ]);
 
+const LUCIDE_SUPPLEMENT_ICON_NAMES = new Set([
+	"atom", "badge-check", "clipboard-paste", "construction", "lightbulb",
+	"megaphone", "octagon-alert", "pin", "pin-off", "sparkles",
+]);
+
 const THEME_GLYPH_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 function normalizeFeatherGlyphName(raw: string): string {
@@ -3156,7 +3161,7 @@ function checkThemeSpec(parsed: unknown, ref: FileRef, dir: string, errors: Issu
 			for (const [rawKey, icon] of entries) {
 				const key = rawKey === "*" ? "*" : normalizeFeatherGlyphName(rawKey);
 				if (key.length > 80 || (key !== "*" && !THEME_GLYPH_KEY.test(key))) fail(`glyphs.${rawKey} 键名不合法`);
-				else if (key !== "*" && !FEATHER_ICON_NAMES.has(key)) fail(`glyphs.${rawKey} 不是内置 Feather 图形名`);
+				else if (key !== "*" && !FEATHER_ICON_NAMES.has(key) && !LUCIDE_SUPPLEMENT_ICON_NAMES.has(key)) fail(`glyphs.${rawKey} 不是内置图形名`);
 				if (seenGlyphs.has(key)) fail(`glyphs.${rawKey} 归一化后与其它键重复`);
 				seenGlyphs.add(key);
 				if (!lintIsObject(icon)) {

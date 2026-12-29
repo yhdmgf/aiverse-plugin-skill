@@ -37,7 +37,7 @@ const router = createRouter({ history: createWebHashHistory(), routes: [] });
 createApp(App).use(AicodeUI).use(router).mount('#app');
 ```
 
-宿主暴露 `window.aicode`；页面桥内部注入与回调名统一使用 `aicode` 前缀（`__aicodeBridge`、`__aicodeResolve`、`__aicodeEvent`、`__aicodeBack`、`__aicodeOverlayMessage`）。桥调用返回 Promise（`events.on` 同步返回取消函数，`ui.onBack` / `fs.watch` 返回的 Promise 解析为取消函数，`applyTheme` 为同步方法）；页面 SDK 没有通用 `call(method, params)` 入口，失败时 reject 的 Error 带 `code`。源码里普通页面 `PluginWebBridge` 实际分发 **99 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另由 `PluginOverlayBridge` 分发 9 个分支（与普通桥去重后合计 **104 个**）；页面 SDK 共 102 个调用点（宿主实现但 SDK 未暴露 `log`、`webview.login`）。
+宿主暴露 `window.aicode`；页面桥内部注入与回调名统一使用 `aicode` 前缀（`__aicodeBridge`、`__aicodeResolve`、`__aicodeEvent`、`__aicodeBack`、`__aicodeOverlayMessage`）。桥调用返回 Promise（`events.on` 同步返回取消函数，`ui.onBack` / `fs.watch` 返回的 Promise 解析为取消函数，`applyTheme` 为同步方法）；页面 SDK 没有通用 `call(method, params)` 入口，失败时 reject 的 Error 带 `code`。宿主对普通页面实际分发 **99 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另分发 9 个分支（与普通桥去重后合计 **104 个**）；页面 SDK 共 102 个调用点（宿主实现但 SDK 未暴露 `log`、`webview.login`）。
 
 ```js
 const ctx = await aicode.context();

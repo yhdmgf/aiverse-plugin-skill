@@ -60,7 +60,7 @@
 - `engines.pluginApi` 支持空格分隔的多个比较子，**全部满足**才算兼容：
   - `^1.1.0`、`~1.1.0`、`>=1.1.0 <2.0.0`、`>1.1.0`、`<=2.0.0`、`<2.0.0`、`=1.1.0`、`1.1.0`
   - 不支持 `1.x`、`*`、`||`、`1.0.0 - 2.0.0`
-- 宿主当前 `PluginApi.VERSION = 1.1.0`；范围不包含它时返回 `API_INCOMPATIBLE`。
+- 宿主当前插件 API 版本为 `1.1.0`；范围不包含它时返回 `API_INCOMPATIBLE`。
 - 使用 `executionBackends`、`workflows`、`sessions`、`themes`、`languages`、`completions`、`languageServers`、`dashboards` 或 `uiEntries[].when` 的插件应写 `^1.1.0`；旧版 App 会把这些当未知字段拒绝安装。
 
 ### 本地化文本

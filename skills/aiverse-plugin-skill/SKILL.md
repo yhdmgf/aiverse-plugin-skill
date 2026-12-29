@@ -8,7 +8,7 @@ description: "AiVerse 插件开发工具：plugin.json 清单 + JSON-RPC/二进�
 
 开发 AiVerse App 的插件。一个插件是一个 zip 包，根目录必须有 `plugin.json`，宿主只加载清单里声明过的内容：**写错字段名、漏声明授权、引用文件不存在，安装阶段就会拒绝**，不会「部分生效」。
 
-适配 AiVerse 插件源码（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823；插件自定义模式与气泡样式令牌对应 PR #863 / #865（均已合并）；已同步开放 PR #879 的聊天队列、`sendFile`、按请求执行通道 `channel`、`createSession` 的 `auto` 模式与仓库导入安装校验）。本指南的字段、上限与行为**以宿主源码 `feature/plugins/`、`core/theme/` 与 `plugins/sdk` 为准**。
+适配 AiVerse 插件源码（插件 API `1.1.0`；包含 PR #791 / #792 的插件自定义面板与输入工具栏入口、PR #794 / #795 / #796 的卡片排版增强与面板按需显示、PR #800 的旧版面板 `title` 兼容忽略、PR #814 的官方脚手架与自行打包 Vue、PR #816 的插件开发模式、PR #838 / #848 的开发插件状态同步、PR #841 的仓库/链接导入；页面桥内部名统一为 `aicode` 对应 PR #823；插件自定义模式与气泡样式令牌对应 PR #863 / #865（均已合并）；已同步开放 PR #879 的聊天队列、`sendFile`、按请求执行通道 `channel`、`createSession` 的 `auto` 模式与仓库导入安装校验）。本指南的字段、上限与行为**以宿主实际实现与 SDK 类型声明为准**。
 
 ## 模块参考文档
 
@@ -152,7 +152,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - `command` 1–16 段，每段 ≤ 200 字符，不能以 `/` 开头、不能含 `..`；直接 `execve`，不经 shell。
 - `dependencies.tool` 为 `npm` 时 `file` 必须是 `.json`，为 `pip` 时必须是 `.txt`；`tool` 为 `npm` 时实际安装命令由插件页右上角设置里的「插件依赖包管理器」决定（默认 npm，可切换 pnpm，老用户默认 npm），`pip` 不受影响。
 - `resident: true` 的进程不参与 10 分钟空闲回收，但停用 / 卸载 / 版本替换 / App 退出仍会关闭。
-- 运行时入口上限 **2 MiB**（`PluginContentLoader.MAX_RUNTIME_BYTES`）。
+- 运行时入口上限 **2 MiB**。
 
 ### 14 个宿主槽位
 
@@ -206,7 +206,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 - **SDK 方法**：`SUPPORTED_METHODS` 已含 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke`；新增 `workspaces`、`sessions`、`workflows.readAttachment`、`emitWorkflowEvent`、`createEventCoalescer`、`githubMirror`、`githubUrl`、`PluginIpcServer`、`PluginRequestContext` 等导出。
 - **新版会话源**：`contributes.sessions`（`sessions.invoke`，`readMessages` 必填）与旧版 `sessionSources` 并存；`refresh` / `readMessages` / `readAttachment` / `createSession` / `deleteSession` / `renameSession` / `pinSession` 均已接通，`watchMessages` 仅作为通知调用，打开发送仍不支持。详见 [sessions.md](references/sessions.md)。
 - **主题包**：`contributes.themes` 加载 `schemaVersion: 1` 的 JSON 规格（`app` / `icons` / `glyphs` / `iconColors` / `terminal` / `editor` / `background`），支持设置中按槽位选择；1–8 项且必须为纯主题包（不能带 runtime 或其它贡献）。详见 [themes.md](references/themes.md)。
-- **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入 `WorkspaceRepository`。详见 [execution-backends.md](references/execution-backends.md)。
+- **执行后端**：能力位按清单透传；新增 `execStream`（二进制流）、`execHealth`、`readStream` / `writeStream` 二进制文件流、`permissions` / `fingerprint` 文件操作；`workspaceList/Create/Delete/Select` 均已接入宿主工作区生命周期。详见 [execution-backends.md](references/execution-backends.md)。
 - **工作流**：`startTurn` 新增 `providerId` / `model` / `reasoningEffort` 与最多 20 条 `recentMessages`；附件同时收集普通文件与图片；SDK 支持异步生成器流式事件；二进制流超时 30 分钟（NDJSON 回退 300 秒）。详见 [workflows.md](references/workflows.md)。
 - **依赖机制与镜像**：`runtime.dependencies` 的 Node.js 依赖默认用 npm，可在插件页右上角设置切换为 pnpm（老用户默认 npm；切换只影响后续依赖准备和开发构建）；环境安装会在包含 Node.js 时自动安装 pnpm。npm / pip 仍缓存在 `dependencies/<pluginId>/<fingerprint>` 并链接 `node_modules` / `.venv`；选择 pnpm 时在 staging 执行 `pnpm install --prod --no-frozen-lockfile`（有 `package-lock.json` 且无 `pnpm-lock.yaml` 时先 `pnpm import`），成功后把 `node_modules` 直接移入插件安装目录并写入 `.aiverse-pnpm-fingerprint`，复用容器全局 pnpm store 硬链接、不再写宿主依赖缓存。选择 pnpm 但缺少或不可执行时会先用现有 npm 自动安装固定版本 `pnpm@10` 并校验 `pnpm --version`（再尝试 corepack 准备 pnpm 10），失败才提示切回 npm；pnpm 12 起原生二进制在 Android PRoot 容器内可能无法执行。插件进程新增 `AICODE_PLUGIN_VERSION` 与可选的 `AICODE_GITHUB_MIRROR`。
 - **编辑器动作 edits**：`editor.selection.menu` 动作可返回 `{message, edits:[{startLine,startColumn,endLine,endColumn,newText}]}` 回写编辑器（1 基、end 半开，≤100 条，版本/越界/重叠整批拒绝）。详见 [pages-slots.md](references/pages-slots.md)。

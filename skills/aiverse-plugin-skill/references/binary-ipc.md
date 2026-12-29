@@ -50,7 +50,7 @@ handler 返回值决定发送方式：
 
 ## 宿主侧新调用接口（源码内部）
 
-`PluginRuntimeManager` 新增：`invokeBinary(pluginId, version, runtime, handler, args, payload, method="backend.invoke", timeoutMs=120_000)`、`uploadBinary(...)`（默认 120 秒）、`openBinaryStream(...)`（默认 120 秒）、`invokeWorkflow(...)` / `openWorkflowStream(...)`（30 分钟）。这些按 `method` + `params.handler` 调用插件 handler，SDK 已放行 `tool.invoke`、`hook.invoke`、`ui.invoke`、`dashboard.invoke`、`backend.invoke`、`workflow.invoke`、`sessions.invoke` 七种方法。
+宿主按 `method` + `params.handler` 调用插件 handler：二进制文件调用默认超时 120 秒，工作流流式调用默认超时 30 分钟。SDK 已放行 `tool.invoke`、`hook.invoke`、`ui.invoke`、`dashboard.invoke`、`backend.invoke`、`workflow.invoke`、`sessions.invoke` 七种方法。
 
 ## 事件合并器与 GitHub 镜像辅助
 

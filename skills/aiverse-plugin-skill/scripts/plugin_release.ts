@@ -89,7 +89,7 @@ export const PACKAGE_LIMITS = {
 	pathDepth: 8,
 };
 
-/** 清单引用文件的单文件上限（PluginContentLoader）。 */
+/** 清单引用文件的单文件上限。 */
 export const FILE_LIMITS = {
 	manifest: 256 * 1024,
 	runtime: 2 * 1024 * 1024,
@@ -273,7 +273,7 @@ const SEMANTIC_COLORS = new Set([
 	"pageBackground",
 ]);
 
-/** 宿主槽位；与 PluginUiSlots 一一对应。 */
+/** 宿主槽位清单。 */
 export const UI_SLOTS = [
 	"settings.general",
 	"settings.ai",
@@ -294,7 +294,7 @@ export const UI_SLOTS = [
 const ACTION_ONLY_SLOTS = new Set(["files.tree.menu", "editor.selection.menu", "chat.input.toolbar"]);
 const DATA_ONLY_SLOTS = new Set(["backup.data"]);
 
-/** 宿主支持的 hook 事件；与 PluginHookEvents 一一对应。 */
+/** 宿主支持的 hook 事件。 */
 export const HOOK_EVENTS = [
 	"app.started",
 	"app.foreground.changed",

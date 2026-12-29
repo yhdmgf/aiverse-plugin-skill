@@ -83,7 +83,7 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 - 侧载项目不参与在线更新。
 - `~/.aiverse/plugin-dev` 是受保护的根路径：插件通过 `host.fs.*` 不能删除或整体覆盖这个目录本身，但可以操作它的子路径。
 
-> SSH 模式下 `host.fs.*` 与终端指向远端，但侧载扫描的 `PluginManager.devDir` 仍是宿主本机这个目录；开发期请用本地容器模式侧载。
+> SSH 模式下 `host.fs.*` 与终端指向远端，但侧载扫描的开发者目录仍是宿主本机这个目录；开发期请用本地容器模式侧载。
 
 ## 三、打 zip
 

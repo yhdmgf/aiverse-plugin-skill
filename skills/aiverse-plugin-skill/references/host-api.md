@@ -1,6 +1,6 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按源码（`PluginRuntimeManager` 分支 + SDK `HostMethodMap`）统计，当前共 **110 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK `types/host.d.ts` 已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）、按请求执行通道 `channel` 与聊天队列方法（`sendMessage.interject` / `listQueuedMessages` / `cancelMessage` / `editMessage` / `sendFile`）等最新签名。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按宿主实际方法统计，当前共 **110 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK 类型声明已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）、按请求执行通道 `channel` 与聊天队列方法（`sendMessage.interject` / `listQueuedMessages` / `cancelMessage` / `editMessage` / `sendFile`）等最新签名。
 
 错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`、`MESSAGE_NOT_FOUND`、`MESSAGE_NOT_EDITABLE`、`CHANNEL_UNAVAILABLE`。
 

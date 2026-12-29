@@ -4,12 +4,12 @@
 
 ## 注册与生命周期
 
-- 启用插件后，`PluginExecutionBackendRegistrar` 监听已启用插件，把每个 `executionBackends[]` 包装为 `ExecutionBackend` 注册；插件停用、卸载或移除声明时自动 `unregister` 并清空其工作区。
+- 启用插件后，宿主监听已启用插件，把每个 `executionBackends[]` 包装为 `ExecutionBackend` 注册；插件停用、卸载或移除声明时自动注销并清空其工作区。
 - 后端 ID 是 `<pluginId>:<localId>`（如 `demo.remote:ssh`）；工作区、`host.workspaces.*` 的 `backendId` 都用这个完整 ID。
 - 清单声明了非空 `executionBackends` 时**必须**提供 `runtime`。
-- 启用/同步时若声明了 `handlers.workspaceList`，注册器调用它并把结果写入 `PluginWorkspaceRegistry`；`WorkspaceRepository` 的状态流与 `refreshWorkspaces()` 会把插件工作区并入工作区列表（与本地工作区同名时本地优先），注册/变更后会同步刷新。
-- `WorkspaceRepository` 在选中插件后端工作区、在该后端下新建/删除工作区时，会分别调用适配器的 `selectWorkspace` / `createWorkspace` / `deleteWorkspace`（对应 `workspaceSelect` / `workspaceCreate` / `workspaceDelete` handler）；handler 返回 `false` 或 `null` 时按现有流程降级。
-- 插件版本升级/停用时 `PluginExecutionBackendRegistrar` 会卸载旧适配器、清理工作区，重新注册新版本。
+- 启用/同步时若声明了 `handlers.workspaceList`，宿主调用它并把结果写入插件工作区列表；工作区状态流与 `refreshWorkspaces()` 会把插件工作区并入工作区列表（与本地工作区同名时本地优先），注册/变更后会同步刷新。
+- 宿主在选中插件后端工作区、在该后端下新建/删除工作区时，会分别调用适配器的 `selectWorkspace` / `createWorkspace` / `deleteWorkspace`（对应 `workspaceSelect` / `workspaceCreate` / `workspaceDelete` handler）；handler 返回 `false` 或 `null` 时按现有流程降级。
+- 插件版本升级/停用时，宿主会卸载旧适配器、清理工作区，重新注册新版本。
 
 ## 进程侧协议：`backend.invoke`
 
@@ -69,7 +69,7 @@
 
 ### `handlers.terminal`：共享终端标签
 
-只有 `capabilities.terminal: true` 且声明了 `handlers.terminal` 时才挂载 `PluginTerminalSessionProvider`。所有调用带 `backendId` 与 `op`：
+只有 `capabilities.terminal: true` 且声明了 `handlers.terminal` 时才挂载共享终端会话。所有调用带 `backendId` 与 `op`：
 
 | `op` | 入参 | 返回 |
 |---|---|---|
@@ -89,7 +89,7 @@
 - `workspaceCreate` 入参 `{ backendId, name, parentId? }`，返回工作区对象或 `{ workspace }`；不合法/缺字段返回 null。
 - `workspaceDelete` 入参 `{ backendId, workspaceId }`，返回 `{ ok? }`（缺省 true）。
 - `workspaceSelect` 入参 `{ backendId, workspaceId, name, path }`，返回 `{ ok? }`（缺省 true）。
-- 以上四个 handler 现在会在 `WorkspaceRepository` 刷新、选择、新建、删除工作区时被调用；插件没声明对应 handler 时宿主按本地/原有流程处理。
+- 以上四个 handler 会在宿主刷新、选择、新建、删除工作区时被调用；插件没声明对应 handler 时宿主按本地/原有流程处理。
 
 ## 能力声明
 
@@ -101,7 +101,7 @@
 
 ## `host.workspaces.*`（4，进程侧）
 
-要求插件处于启用状态，且 `backendId` 必须等于本插件某个后端的完整 ID `<pluginId>:<localId>`（源码按 `backend.key` 精确匹配；只写局部 id 会得到 `FORBIDDEN`）；写入 `PluginWorkspaceRegistry`。
+要求插件处于启用状态，且 `backendId` 必须等于本插件某个后端的完整 ID `<pluginId>:<localId>`（按 `backend.key` 精确匹配；只写局部 id 会得到 `FORBIDDEN`）；写入插件工作区列表。
 
 | 方法 | 入参 | 返回 |
 |---|---|---|
@@ -114,4 +114,4 @@
 - `type` 可写 `internal` / `external_local` / `remote`，缺省由后端 `isRemoteEnvironment` 决定；`available` 默认 true；`group` 默认空串；`capabilities.createChild` / `delete` / `git` 必须布尔（默认 true）。
 - SDK 导出 `workspaces.upsert(backendId, workspaces)` / `workspaces.set(backendId, workspaces)` / `workspaces.remove(backendId, workspaceIds)` / `workspaces.setDefaultModel(backendId, providerId, model, workspaceId?)`。
 - `backendId` 为空报 `PARAM_INVALID`；不属于本插件报 `FORBIDDEN`；插件未启用报 `PLUGIN_INACTIVE`。页面侧没有 workspace 方法，只能由进程调用。
-- **默认模型（`setDefaultModel`）**：校验 `backendId` 属于本插件且启用、`providerId` / `model` 去空白非空（否则 `PARAM_INVALID`）；`providerId` 必须是本插件的插件提供商（`plugin:<本插件ID>:<局部ID>`），否则 `FORBIDDEN`。`workspaceId` 可省略或空白，表示后端级默认；有值时表示工作区级默认。写入内存 `PluginWorkspaceModelRegistry`（`backendId -> workspaceId / ""`），不落盘；工作区级优先，未命中回退后端级（`""`）。插件卸载、从启用列表移除或移除对应 executionBackend 时清理。新建会话（`createSession`）、空会话首次运行绑定模型与 Agent `resolveProviderConfig` 时，会在会话绑定模型之后、全局默认模型之前采用该默认；仅有 provider 已启用、有可用 Key 且模型在列表内才生效，缺失插件提供商时报 `plugin_default_provider_missing`，无效则继续回退全局默认。建议在 `app.started` 或后端注册后重新调用。
+- **默认模型（`setDefaultModel`）**：校验 `backendId` 属于本插件且启用、`providerId` / `model` 去空白非空（否则 `PARAM_INVALID`）；`providerId` 必须是本插件的插件提供商（`plugin:<本插件ID>:<局部ID>`），否则 `FORBIDDEN`。`workspaceId` 可省略或空白，表示后端级默认；有值时表示工作区级默认。仅写入内存（`backendId -> workspaceId / ""`），不落盘；工作区级优先，未命中回退后端级（`""`）。插件卸载、从启用列表移除或移除对应 executionBackend 时清理。新建会话（`createSession`）、空会话首次运行绑定模型与 Agent `resolveProviderConfig` 时，会在会话绑定模型之后、全局默认模型之前采用该默认；仅有 provider 已启用、有可用 Key 且模型在列表内才生效，缺失插件提供商时报 `plugin_default_provider_missing`，无效则继续回退全局默认。建议在 `app.started` 或后端注册后重新调用。

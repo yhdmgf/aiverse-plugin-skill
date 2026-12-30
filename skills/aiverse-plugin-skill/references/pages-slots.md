@@ -37,7 +37,7 @@ const router = createRouter({ history: createWebHashHistory(), routes: [] });
 createApp(App).use(AicodeUI).use(router).mount('#app');
 ```
 
-宿主暴露 `window.aicode`；页面桥内部注入与回调名统一使用 `aicode` 前缀（`__aicodeBridge`、`__aicodeResolve`、`__aicodeEvent`、`__aicodeBack`、`__aicodeOverlayMessage`）。桥调用返回 Promise（`events.on` 同步返回取消函数，`ui.onBack` / `fs.watch` 返回的 Promise 解析为取消函数，`applyTheme` 为同步方法）；页面 SDK 没有通用 `call(method, params)` 入口，失败时 reject 的 Error 带 `code`。宿主对普通页面实际分发 **99 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另分发 9 个分支（与普通桥去重后合计 **104 个**）；页面 SDK 共 102 个调用点（宿主实现但 SDK 未暴露 `log`、`webview.login`）。
+宿主暴露 `window.aicode`；页面桥内部注入与回调名统一使用 `aicode` 前缀（`__aicodeBridge`、`__aicodeResolve`、`__aicodeEvent`、`__aicodeBack`、`__aicodeOverlayMessage`）。桥调用返回 Promise（`events.on` 同步返回取消函数，`ui.onBack` / `fs.watch` 返回的 Promise 解析为取消函数，`applyTheme` 为同步方法）；页面 SDK 没有通用 `call(method, params)` 入口，失败时 reject 的 Error 带 `code`。宿主对普通页面实际分发 **102 个**宿主分支（其中 11 个不是 `host.*` 同名：`context`、`toast`、`ui.close`、`ui.overlay`、`sheet.setHeight`、`plugin.invoke`、`fs.watch` / `fs.unwatch`、`style.getTokens` / `setTokens` / `clearTokens`），浮层页另分发 9 个分支（与普通桥去重后合计 **107 个**）；页面 SDK 共 105 个调用点（宿主实现但 SDK 未暴露 `log`、`webview.login`）。
 
 ```js
 const ctx = await aicode.context();
@@ -60,7 +60,9 @@ aicode.events.on((event) => console.log(event.name, event.payload));
 
 样式类名与 App 设置页对齐：`.aicode-page`（无内边距）、`.aicode-page-header` / `.aicode-page-title`（吸顶 64 高，标题 22）、`.aicode-group` / `.aicode-group-header`、`.aicode-card`（圆角 14）、`.aicode-row`、`.aicode-markdown`、`.aicode-field` / `.aicode-input` / `.aicode-textarea`（触控目标 ≥ 44）。使用 Vue 时，这些样式由 `@jieapi/plugin-sdk/ui.css` 随项目打包；纯静态页面不要引用宿主 `/__aicode/ui.css`，需要的样式请写进插件自己的 CSS。
 
-主题变量统一使用 `--aicode-*` 前缀：`page-bg`、`card-surface`、`surface`、`surface-variant`、`on-surface`、`on-surface-variant`、`subtle-text`、`subtle-border`、`primary`、`on-primary`、`primary-container`、`primary-soft`、`tertiary`、`tertiary-soft`、`error`、`success`、`warning`、`outline`、`text-field-border`、`space-xs` 4 / `space-sm` 8 / `space-md` 12 / `space-lg` 16 / `space-xl` 24、`radius-xs` 4 … `radius-xl` 16、`font-scale`、`font-sans`、`font-mono`、`touch-target` 44。
+主题变量统一使用 `--aicode-*` 前缀：`page-bg`、`card-surface`、`surface`、`surface-variant`、`on-surface`、`on-surface-variant`、`subtle-text`、`subtle-border`、`primary`、`on-primary`、`primary-container`、`primary-soft`、`tertiary`、`tertiary-soft`、`error`、`success`、`warning`、`outline`、`text-field-border`、`space-xs` 4 / `space-sm` 8 / `space-md` 12 / `space-lg` 16 / `space-xl` 24、`radius-xs` 4 … `radius-xl` 16、`font-scale`、`font-sans`、`font-mono`、`touch-target` 44、`safe-area-bottom`（底部系统导航栏 / 手势条安全区，CSS 像素；页面未铺到屏幕底部时为 `0px`）。
+
+全屏插件页的 WebView 铺到屏幕最底部，Android WebView 的 `env(safe-area-inset-bottom)` 为 `0`；贴底元素与底部弹层用 `padding-bottom: calc(9px + var(--aicode-safe-area-bottom, env(safe-area-inset-bottom)))` 一类写法自留安全区。页面 SDK 样式中的 `.aicode-sheet` 已用 `padding-bottom: var(--aicode-safe-area-bottom, env(safe-area-inset-bottom))`，自绘底部弹层 / 贴底按钮需自行同样处理。
 
 ```css
 main {
@@ -77,7 +79,7 @@ main {
 
 | 调用 | 说明 |
 |---|---|
-| `aicode.context()` | `{pluginId, pageId, slot?, sessionId?, path?, isDirectory?, selection?, language?, lineStart?, lineEnd?, version, languageTag, theme, workspaceName, contextKey, visible, home, workspace, dataDir}` |
+| `aicode.context()` | `{pluginId, pageId, slot?, sessionId?, path?, isDirectory?, selection?, language?, lineStart?, lineEnd?, version, pluginApi, languageTag, theme, workspaceName, contextKey, visible, home, workspace, dataDir}` |
 | `aicode.toast(message)` | 系统 Toast |
 | `aicode.ui.close()` | 关闭当前页面 |
 | `aicode.ui.onBack(handler)` | 返回键处理；后注册先执行，返回 `true` 表示已消费 |
@@ -88,18 +90,18 @@ main {
 | `aicode.applyTheme(variables)` | 把主题变量写到根元素 |
 | `aicode.style.getTokens()` / `setTokens(...)` / `clearTokens()` | 读取 / 覆盖 / 清空 `styleTokens` 运行时令牌（对应桥 `style.*`）；字段同 `styleTokens` 的 22 个字段，含 `userBubbleStyle` / `assistantBubbleStyle`（9 个样式 id）；非法字段或样式 id reject `PARAM_INVALID` |
 
-动作入口的上下文：`files.tree.menu` 带 `path` / `isDirectory`；`editor.selection.menu` 还带编辑器结构化字段（见下节）。页面 `aicode.context()` 返回的字段集合未变。
+动作入口的上下文：`files.tree.menu` 带 `path` / `isDirectory`；`editor.selection.menu` 还带编辑器结构化字段（见下节）。页面 `aicode.context()` 新增 `pluginApi`（宿主插件 API 版本，如 `1.1.0`），动作入口上下文未变。
 
 ## 与进程同名的能力
 
-页面命名空间与 `host.*` 同名能力一一对应（除下方注明的页面封装参数转发差异外，入参与限制相同；`host.chat.setModel` 没有页面封装，页面 `aicode.chat` 共 21 个方法）：
+页面命名空间与 `host.*` 同名能力一一对应（除下方注明的页面封装参数转发差异外，入参与限制相同；`host.chat.setModel` 没有页面封装，页面 `aicode.chat` 共 22 个方法）：
 
-- `aicode.app.info()` / `isForeground()`
+- `aicode.app.info()` / `isForeground()`（`app.info()` 返回含 `pluginApi`）
 - `aicode.fs.*`（read / write / append / list / stat / mkdir / delete / rename / copy / readBinary / writeBinary；参数可带 `contextKey` 与可选 `channel`，但页面封装的 `aicode.fs.rename` / `aicode.fs.copy` 未转发 `channel`，仅透传 `contextKey`，`copy` 另透传 `overwrite`；read 额外支持 `offset` / `limit`，返回 `{content, size, returned, nextOffset}`；不传 `limit` 且整文件超 512 KiB 报 `TOO_LARGE`）
 - `aicode.bash(command, options)`：`options.timeout` 与可选 `channel`
 - `aicode.terminal.*`：`terminal.run` 接受可选 `channel`，创建的标签绑定创建时通道，后续 `poll` / `write` / `stop` / `close` 均沿用该通道
-- `aicode.shizuku.exec(command, options)`、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
-- `aicode.chat.*`（21 个：listSessions / createSession / listMessages / sendMessage / listQueuedMessages / cancelMessage / editMessage / sendFile / setDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 支持 `build` / `plan` / `auto`；`sendMessage` 接受 `options.interject`，会话忙碌时默认入队、`interject: true` 改为用户插话搭车送达，返回 `{sessionId, accepted, messageId}`；`listQueuedMessages` 返回 `{sessionId, messages:[{messageId, text, createdAt, position}]}`；`cancelMessage` 接受 `options.messageId` 或 `options.all: true`，返回 `{sessionId, cancelled}`，两者均未提供报 `PARAM_INVALID`，未匹配报 `MESSAGE_NOT_FOUND`；`editMessage` 的 `text` 非空且 ≤ 32000 字符，优先改排队消息（`queued: true`），否则改已落库用户消息（`queued: false`），仅 USER 角色可编辑，否则 `MESSAGE_NOT_EDITABLE`，找不到报 `MESSAGE_NOT_FOUND`；`sendFile(sessionId, path, options?)` 支持 `name` / `mimeType` / `text` / `channel`，返回 `{sessionId, messageId, fileName, path, sizeBytes, accepted}`；`setDraft` 的页面封装不转发 `at: 'cursor'`（仅进程侧 `host.chat.setDraft` 支持），`text` ≤ 32000 字符；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`，`getRunState` 返回 `{sessionId, run, queuedCount}`；`sendMessage` / `sendFile` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名；`resolvePlanApproval` 的 `reject` 是 `refine` 别名）
+- `aicode.shizuku.exec(command, options)`（`options.push` / `options.pull` 支持工作区与宿主临时目录互传文件，规则见 [host-api.md](host-api.md)）、`aicode.ssh.list()` / `exec(options)`（`ssh.list` 只返回 SFTP 连接 `{servers:[{id,name}]}`）
+- `aicode.chat.*`（22 个：listSessions / createSession / listMessages / sendMessage / listQueuedMessages / cancelMessage / editMessage / sendFile / setDraft / getDraft / stop / openSession / getSession / renameSession / pinSession / deleteSession / getRunState / waitForRun / listApprovals / resolveToolApproval / resolveQuestion / resolvePlanApproval；无 `setModel`；`createSession` 的 `mode` 支持 `build` / `plan` / `auto`；`sendMessage` 接受 `options.interject`，会话忙碌时默认入队、`interject: true` 改为用户插话搭车送达，返回 `{sessionId, accepted, messageId}`；`listQueuedMessages` 返回 `{sessionId, messages:[{messageId, text, createdAt, position}]}`；`cancelMessage` 接受 `options.messageId` 或 `options.all: true`，返回 `{sessionId, cancelled}`，两者均未提供报 `PARAM_INVALID`，未匹配报 `MESSAGE_NOT_FOUND`；`editMessage` 的 `text` 非空且 ≤ 32000 字符，优先改排队消息（`queued: true`），否则改已落库用户消息（`queued: false`），仅 USER 角色可编辑，否则 `MESSAGE_NOT_EDITABLE`，找不到报 `MESSAGE_NOT_FOUND`；`sendFile(sessionId, path, options?)` 支持 `name` / `mimeType` / `text` / `channel`，返回 `{sessionId, messageId, fileName, path, sizeBytes, accepted}`；`setDraft` 的页面封装不转发 `at: 'cursor'`（仅进程侧 `host.chat.setDraft` 支持），`text` ≤ 32000 字符；`getDraft(options?)` 返回 `{sessionId, text}`（不含附件），`options.sessionId` 缺省当前会话，不要求聊天页存活，无当前会话返回 `SESSION_NOT_FOUND`；`renameSession` / `pinSession` 返回 `{ok, session}`，`waitForRun` 返回 `{sessionId, timedOut, run}`，`listApprovals` 返回 `{sessionId, tool, question, plan}`，`getRunState` 返回 `{sessionId, run, queuedCount}`；`sendMessage` / `sendFile` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活，否则 `CHAT_UI_UNAVAILABLE`；`resolveToolApproval` 接受 `allow` / `deny` 别名；`resolvePlanApproval` 的 `reject` 是 `refine` 别名）
 - `aicode.model.*`（含页面便捷方法 `stream`）
 - `aicode.providers.*`
 - `aicode.sessionSource.setMessages` / `pushEvent`
@@ -112,8 +114,9 @@ main {
 - `aicode.askUser.pick(options)`：`{sessionId, title?, options, version?}`，`title` ≤ 200，`options` 1–20 项（`id` 非空唯一 ≤ 100、`label` 非空 ≤ 200、`description` ≤ 500）；选中 `{selected}`，取消 `{canceled:true}`，`version > 1` 返回 `{status:"UNSUPPORTED"}`
 - `aicode.overlay.*`（浮层页面另有 `self()`、`moveBy(dx, dy)`、`resize(w, h, options)`、`setDragRegion(rect)`、`setVisibilityPolicy(policy)`、`onMessage(handler)`）
 - `aicode.tip(options)`、`aicode.log.write(level, message, options)`（与 `aicode.log` 同义：`level` 仅 debug/info/warn/error、message ≤ 2000、`tag` ≤ 64 且缺省 `plugin:<pluginId>`）、`aicode.ui.openUrl(url)`
+- `aicode.ui.openFile(path, options?)` / `aicode.ui.pickFile(options?)`：`openFile` 支持 `channel`（含在通道绑定方法内），APK（`.apk` / `.apks` / `.xapk`）走系统安装器并返回 `{ok, install}`；`pickFile` 拉起系统文件选择器，把选中文件复制到 `data://picked/`（最多 20 个，重名自动改名），返回 `{files:[{name,path,size,mimeType}]}`，用户取消为空数组；`mimeTypes` 默认 `["*/*"]`（最多 20 项、每项 ≤ 128 字符且不含控制字符）。需要 App 前台（否则 `NO_ACTIVITY`），并发请求 `FILE_PICKER_BUSY`，120 秒未选择 `FILE_PICKER_TIMEOUT`；错误码同进程侧（`NOT_FOUND` / `INSTALL_PERMISSION_REQUIRED` / `NO_ACTIVITY` / `FILE_UNSHAREABLE` / `PARAM_INVALID`）
 
-页面侧 `aicode.fs.*`（`rename` / `copy` 的页面封装不转发 `channel`，见上）、`aicode.fs.watch`、`aicode.bash`、`aicode.terminal.run` 与 `aicode.chat.sendFile` 的 `channel` 只影响本次调用，不改变全局执行模式：`follow`（默认）/ `local` / `remote`；非远程模式显式 `remote` 报 `CHANNEL_UNAVAILABLE`，非法值报 `PARAM_INVALID`；远程模式下显式 `local` 不绑定本地工作区，工作区根回退到本地容器 HOME。
+页面侧 `aicode.fs.*`（`rename` / `copy` 的页面封装不转发 `channel`，见上）、`aicode.fs.watch`、`aicode.bash`、`aicode.terminal.run`、`aicode.chat.sendFile` 与 `aicode.ui.openFile` 的 `channel` 只影响本次调用，不改变全局执行模式：`follow`（默认）/ `local` / `remote`；非远程模式显式 `remote` 报 `CHANNEL_UNAVAILABLE`，非法值报 `PARAM_INVALID`；远程模式下显式 `local` 不绑定本地工作区，工作区根回退到本地容器 HOME。
 
 页面**没有**端口映射（`host.ports.*` 仅进程侧）。
 
@@ -224,14 +227,14 @@ main {
 
 ## 工作区工具与配置页
 
-- `workspaceTools`：`pageFile` 指向的 HTML 出现在右侧「项目工具」抽屉；在抽屉「全部工具」库把插件工具添加到当前项目后即可在项目中点击打开（项目工具配置存 `<工作区>/.aiverse/tools.json`）；入口带 `icon`、`category`，标题与说明支持本地化。插件停用 / 卸载 / 更新后不再提供的工具会自动从项目配置清理。
+- `workspaceTools`：`pageFile` 指向的 HTML 出现在右侧「项目工具」抽屉；在抽屉「全部工具」库把插件工具添加到当前项目后即可在项目中点击打开（项目工具配置存 `<工作区>/.aiverse/tools.json`）；入口带 `icon`、`category`，标题与说明支持本地化。工作区工具页面全屏显示，宿主不渲染标题栏，页面自绘顶部栏与关闭按钮（关闭调用 `aicode.ui.close()`，系统返回键可用 `aicode.ui.onBack` 处理），底部按 `--aicode-safe-area-bottom` 留出安全区。插件停用、开发版重建 / 登记中、卸载或更新期间不再提供的工具只在抽屉中隐藏，不会从 `tools.json` 删除，插件恢复提供并启用后重新显示；`tools.json` 读取失败时拒绝写入覆盖。
 - `configPage`：只出现在「设置 → 插件 → 插件详情 → 配置」，首次切到配置标签时加载；可用页面桥全部能力。
 - 两者都是普通页面，资源路径必须相对；构建时把 HTML 与 assets 一起放进包。
 
 ## 浮层页面
 
 - 清单声明 `contributes.overlay.surfaces`，页面由 WebView 加载，但不在应用内布局里。
-- 浮层页用 `aicode.overlay.self()` 拿自身信息；`moveBy` / `resize` / `setDragRegion` / `setVisibilityPolicy` 控制行为；`onMessage` 收进程 `postMessage` 的消息，页面消息以 `overlay.message` 回到进程（`args` 为 `{overlayId, payload}`，超时 30 秒，失败只写日志）。
+- 浮层页的 `aicode.context()` 返回 `{pluginId, overlayId, pageId, version, pluginApi, density}`；用 `aicode.overlay.self()` 拿自身信息；`moveBy` / `resize` / `setDragRegion` / `setVisibilityPolicy` 控制行为；`onMessage` 收进程 `postMessage` 的消息，页面消息以 `overlay.message` 回到进程（`args` 为 `{overlayId, payload}`，超时 30 秒，失败只写日志）。
 - `setVisibilityPolicy("always" | "foreground" | "background")` 决定 App 切后台时是否继续显示。
 - App 须有系统「显示在其他应用上层」权限；首次 `create` 自动记录插件授权，无需提前在详情页开启。缺系统权限返回 `OVERLAY_SYSTEM_PERMISSION_MISSING`；每插件最多 3 个、全局最多 8 个窗口，超出返回 `OVERLAY_LIMIT`。
 

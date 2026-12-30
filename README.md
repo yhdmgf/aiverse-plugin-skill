@@ -1,6 +1,6 @@
 # AiVerse Plugin Skill
 
-面向 面向 [aiverse 1.0.8（插件 API 1.1.0，SDK 0.3.0）](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个槽位值（13 个界面槽位 + `backup.data` 数据槽）、35 个 Hook、110 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板、自定义工作模式、聊天队列与按请求执行通道），配套零依赖的发布流水线工具（内置清单与索引校验）。
+面向 面向 [aiverse 1.0.8（插件 API 1.1.0，SDK 0.3.0）](https://github.com/yhdmgf/aiverse) 的插件开发 Skill。覆盖清单声明、25 类贡献、14 个槽位值（13 个界面槽位 + `backup.data` 数据槽）、35 个 Hook、113 个宿主方法、运行时 JSON-RPC / 二进制 IPC（含外部会话源、主题包、执行后端、插件 Agent 工作流、自定义面板、自定义工作模式、聊天队列、按请求执行通道与本地调试桥），配套零依赖的发布流水线工具（内置清单与索引校验）。
 
 ## 功能特性
 
@@ -9,7 +9,8 @@
 - **运行时协议说明**：stdio 单行 JSON-RPC 2.0 + 二进制 IPC（握手、帧格式、流式/上传、NDJSON 回退）、7 种 invoke 下发方法（含 `dashboard.invoke` / `sessions.invoke`）、自定义面板按需显示与工具栏弹层同步刷新、Adaptive Card 排版与 SDK `Card` 构建器、依赖缓存、并发 8、超时与熔断规则。
 - **执行后端与工作流**：`executionBackends`（二进制文件流、execStream/execHealth、终端、工作区）与 `workflows`（SDK 异步生成器、二进制流、recentMessages、全部附件读取、压缩与标题）的清单字段与进程协议。
 - **外部会话源与主题包**：旧版 `sessionSources` 与新版 `sessions`（`sessions.invoke`）双协议、主题包 JSON 规格（`contributes.themes`，含 `glyphs` 图形图标与 `*` 兜底）与槽位选择。
-- **宿主 API 对照**：110 个方法的参数、配额与权限耦合（Shizuku / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层 / 聊天队列 / 按请求执行通道）。
+- **宿主 API 对照**：113 个方法的参数、配额与权限耦合（Shizuku 文件搬运 / SSH / 模型 / 端口 / 会话源 / 工作区 / 工作流附件 / 浮层 / 聊天队列 / 按请求执行通道 / 文件打开与选择）。
+- **本地调试桥**：开发者侧载下通过 `~/.aiverse/lib/plugin-dev/dev-cli.mjs` 调用真实开发插件（`status` / `invoke` / `logs` / `reload` / `page` / `test`），支持 `hostMocks` 临时覆盖与 fixture 测试。
 - **页面桥与槽位**：`/__aicode/aicode.js` 页面桥、CSP、13 个界面槽位（含 `backup.data` 共 14 个槽位值）、抽屉高度、主题变量、`aicode.*` 调用表；Vue 页面自行打包 `vue`、`vue-router` 和 `@jieapi/plugin-sdk/ui`，页面桥内部名统一为 `aicode`；开发模式下本地容器由 Vite 页面开发服务器提供 `http://127.0.0.1:<port>` 热更新。
 - **Hook 开发**：35 个事件（新增 `chat.queue.changed`）、三种模式、载荷字段、transform 改写语义、`chat.message.display` 展示替换与授权、备份与还原流程。
 - **仓库导入与安装校验**：GitHub 仓库 / Release 资产 / 直链导入，Release 预发布标记与 SemVer 预发布判断，下载后校验包内清单 `id` / `version` / `repository` 与所选仓库一致。
@@ -39,7 +40,7 @@ node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin \
 4. **做页面**（可选）：用 `npm create aicode-plugin@latest` 脚手架，引 `/__aicode/aicode.js`，Vue、vue-router 与 `@jieapi/plugin-sdk/ui` 随项目打包。
 5. **加 Hook**（可选）：优先 observe；只有确实要改写才用 transform。
 6. **本地门禁**：`node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check` 通过（清单字段、引用文件、包结构、重名与大小 + 商店索引预检）。
-7. **真机侧载**：项目放到 `~/.aiverse/plugin-dev/<dir>/`，在插件页「开发中」标签打开项目开关时，会先安装依赖并按需构建（主题包插件直接读取主题资源预处理），再登记并启用（独立 `dev-` 前缀 ID，不替换已安装版本；启用后在「已安装」中接管同 ID 正式插件展示并带 `dev` 徽章，关闭开关后正式版重新显示；保存自动构建重载，本地页面热更新）。看不到「开发中」标签或目录不存在时，提示用户打开 设置 → 插件 → 右上角 ⚙ 设置 → 开启「开发者侧载」，再建目录。
+7. **真机侧载**：项目放到 `~/.aiverse/plugin-dev/<dir>/`，在插件页「开发中」标签打开项目开关时，会先安装依赖并按需构建（主题包插件直接读取主题资源预处理），再登记并启用（独立 `dev-` 前缀 ID，不替换已安装版本；启用后在「已安装」中接管同 ID 正式插件展示并带 `dev` 徽章，关闭开关后正式版重新显示；保存自动构建重载，本地页面热更新）；开发模式还可用 `node ~/.aiverse/lib/plugin-dev/dev-cli.mjs` 调本地调试桥验证 handler、日志与页面）。看不到「开发中」标签或目录不存在时，提示用户打开 设置 → 插件 → 右上角 ⚙ 设置 → 开启「开发者侧载」，再建目录。
 8. **发布**：`node scripts/plugin_release.ts ./my-plugin --check` 过门禁后，去掉 `--check` 走完整流水线：推源码 → Actions 发 Release 资产 → 向 `yhdmgf/aiverseRules` 提仅改 `index.json` 的单插件 PR → 等远程校验。
 
 ## 安装
@@ -67,6 +68,7 @@ aiverse-plugin-skill/
     │   ├── host-api.md
     │   ├── pages-slots.md
     │   ├── hooks.md
+    │   ├── dev-debug.md
     │   ├── packaging-release.md
     │   └── publish.md
     ├── scripts/

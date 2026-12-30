@@ -78,6 +78,7 @@ npm run typecheck && npx vite build && npx esbuild src/index.ts --bundle --platf
 - **依赖与主题包**：开发版直接使用项目目录里已有的 `node_modules` / `.venv`，详情页没有「准备依赖」按钮（Python 项目需自行在项目目录准备 `.venv`）。开发版支持主题包插件：宿主直接读取开发目录的清单、主题 JSON 与资产，预处理到独立主题包缓存并登记，不修改开发目录；重载/更新使用新的 `revision` 并清理旧预处理缓存，支持分槽位选择。主题包清单仍必须是纯主题插件。
 - **保存与重载**：开启期间递归监听开发目录（500 ms 防抖），已登记项目保存源码后自动重读清单、按需执行项目的 `build` 脚本后再重载（首次安装/重载进行中会跳过文件监听触发的并发重载）；未登记项目只刷新列表，不会自动启用。下拉「开发中」列表会手动重扫并触发同样的检查；详情页「重载」也可手动触发。
 - **页面热更新**：仅在本地容器且项目存在 `src/pages/*.html` 时，宿主启动 Vite 页面开发服务器（`http://127.0.0.1:<端口>`，端口自动避让），WebView 直接加载未编译的页面源码并支持热更新；桥放行该来源，`/__aicode/` 宿主资源仍由宿主虚拟域提供。远程 SSH 模式不启动页面开发服务器，页面使用构建产物，修改后需等待自动构建完成再重载。
+- **本地调试桥**：开发者侧载开启时监听侧载开关，在 `127.0.0.1` 随机端口启动调试桥，并释放 CLI 到 `~/.aiverse/lib/plugin-dev/dev-cli.mjs`；关闭侧载即停止、删除发现文件并回收调试 WebView。发现文件为 `~/.aiverse/run/plugin-dev-bridge.json`（端口与随机 token），适用于本地容器终端；命令、hostMocks 与 fixture 见 [dev-debug.md](dev-debug.md)。
 - **卸载开发版**：详情页「卸载」会移除开发版登记并删除其数据，不影响开发目录源码，也不影响同 ID 的已安装正式插件；下次在「开发中」打开开关会重新登记。
 - **删除开发项目**：列表里的删除会停页面开发服务器、注销开发版记录并删除开发目录源码，不影响同 ID 的已安装插件。
 - 侧载项目不参与在线更新。
@@ -173,6 +174,8 @@ node scripts/plugin_release.ts . --check
 - 自己写日志：运行时 SDK `log(message)`、页面 `aicode.log.write`、handler 返回 `logs`（≤ 50 行、单行 ≤ 500 字符）都写入同一个 `plugin:<pluginId>` tag。
 - 页面按钮点了没反应：先看该插件日志中有无 `console error`（脚本报错）、`页面 xxx 失败: METHOD_UNKNOWN` / `PARAM_INVALID`（宿主能力调用被拒绝）或 `页面主框架加载失败`，再核对清单是否缺少对应 `handler`。
 
+开发者侧载开启时还提供本地调试桥：在容器终端用 `node ~/.aiverse/lib/plugin-dev/dev-cli.mjs`（在插件项目目录内运行，或加 `--project <目录名|插件ID>`）调用 `status` / `invoke` / `logs` / `reload` / `page open|eval|snapshot|close` / `test`；`invoke` 支持 `--method`（`tool` / `hook` / `ui` / `dashboard` / `backend` / `workflow` / `sessions` 别名）、`--args` / `--args-file`、`--timeout` 与 `--host-mocks <file>`（仅在本次调用期间覆盖插件进程的 `host.*` 方法），`test` 按 fixture 执行 handler 调用与页面 eval 断言。发现文件 `~/.aiverse/run/plugin-dev-bridge.json` 中的端口和 token 由 CLI 自动读取；详见 [dev-debug.md](dev-debug.md)。
+
 ## 九、排错对照
 
 | 现象 | 原因 | 处理 |
@@ -186,7 +189,9 @@ node scripts/plugin_release.ts . --check
 | 安装被拒：`FILE_MISSING` | 清单引用的页面 / schema / 入口不在包里 | 补进 zip，注意大小写 |
 | 页面白屏 | assets 用了绝对路径 `/assets/...`，或 CSP 拦了远程脚本 | Vite `base: "./"`；脚本内联或放包内 |
 | 页面桥 undefined | 没引 `aicode.js`，或不在宿主里打开 | 引 `/__aicode/aicode.js` 并做降级 |
-| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 110 个方法 |
+| `METHOD_NOT_FOUND` | 调了不存在的方法（如 `host.fs.readText`） | 对照 host-api 的 113 个方法 |
+| 打开文件 / 文件选择报 `NO_ACTIVITY` / `INSTALL_PERMISSION_REQUIRED` | App 不在前台，或没有可处理该文件的 App；APK 缺少「安装未知应用」权限 | 切到前台；为 APK 开启安装权限后重试；MIME 自行传给 `openFile` |
+| 文件选择报 `FILE_PICKER_BUSY` / `FILE_PICKER_TIMEOUT` | 已有待处理选择请求，或 120 秒未选择 | 等前一个选择结束再试 |
 | `CHANNEL_UNAVAILABLE` | 当前不是远程 SSH 模式，却显式传了 `channel: "remote"` | 先在 App 切到远程模式，或省略 `channel` / 改用 `follow` / `local` |
 | `METHOD_UNKNOWN` | 用了旧 SDK 或不支持的方法名；当前 SDK 已放行 7 种方法 | 升级 SDK / 手写分发；确认调用的是 `tool.invoke` / `hook.invoke` / `ui.invoke` / `dashboard.invoke` / `backend.invoke` / `workflow.invoke` / `sessions.invoke` |
 | 工具调用超时 | 单次工具 120 秒 | 拆分或改异步任务 |

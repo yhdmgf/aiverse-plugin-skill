@@ -1,8 +1,8 @@
 # 进程侧 host.* 接口
 
-插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按宿主实际方法统计，当前共 **110 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK 类型声明已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）、按请求执行通道 `channel` 与聊天队列方法（`sendMessage.interject` / `listQueuedMessages` / `cancelMessage` / `editMessage` / `sendFile`）等最新签名。
+插件进程通过 `hostCall("host.方法", { 参数 })` 调用宿主（等价于发一条 JSON-RPC 请求，等 `id` 匹配的响应）。以下按宿主实际方法统计，当前共 **113 个**方法；页面侧同名能力与入参限制见 [pages-slots.md](pages-slots.md)。SDK 类型声明已同步端口（`port` / `localPort` / `host` + 旧字段兼容）、`setDraft` / `getDraft`、登录、终端轮询、工作区默认模型（`workspaces.setDefaultModel`）、按请求执行通道 `channel`、聊天队列方法（`sendMessage.interject` / `listQueuedMessages` / `cancelMessage` / `editMessage` / `sendFile`）、`ui.openFile` / `ui.pickFile`、`shizuku.exec` 的 `push` / `pull` 与 `app.info().pluginApi` 等最新签名。
 
-错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`、`MESSAGE_NOT_FOUND`、`MESSAGE_NOT_EDITABLE`、`CHANNEL_UNAVAILABLE`。
+错误码是稳定字符串，常见：`PARAM_MISSING`、`PARAM_INVALID`、`PATH_DENIED`、`TOO_LARGE`、`METHOD_UNKNOWN`、`METHOD_UNSUPPORTED`、`PLUGIN_INACTIVE`、`MODEL_ACCESS_NOT_DECLARED`、`CANCELLED`、`TIMEOUT`、`REQUEST_EXISTS`、`NOT_REMEMBERABLE`、`PORT_LIMIT`、`PORT_FORWARD_FAILED`、`MESSAGE_NOT_FOUND`、`MESSAGE_NOT_EDITABLE`、`CHANNEL_UNAVAILABLE`、`SESSION_NOT_FOUND`、`NOT_FOUND`、`FILE_UNSHAREABLE`、`INSTALL_PERMISSION_REQUIRED`、`NO_ACTIVITY`、`FILE_PICKER_BUSY`、`FILE_PICKER_TIMEOUT`。
 
 ## 路径与数据目录
 
@@ -12,7 +12,7 @@
 
 ## 执行通道 channel
 
-`host.fs.*`（全部 11 个方法）、`host.bash`、`host.terminal.run` 与 `host.chat.sendFile` 支持可选 `channel`：
+`host.fs.*`（全部 11 个方法）、`host.bash`、`host.terminal.run`、`host.chat.sendFile` 与 `host.ui.openFile` 支持可选 `channel`：
 
 - `follow`（默认，省略或 `null` 等价）跟随当前执行模式；`local` 固定手机本地容器；`remote` 固定当前 SSH 服务器（仅 App 处于远程模式可用，否则报 `CHANNEL_UNAVAILABLE`）。
 - 只影响本次调用，不修改全局执行模式；非字符串或非法值报 `PARAM_INVALID`。
@@ -45,7 +45,14 @@
 | `host.terminal.stop` | `tabId` | Ctrl-C，2 秒未退则关闭 |
 | `host.terminal.close` | `tabId` | 关闭标签 |
 | `host.terminal.list` | — | 只列本插件创建的标签 |
-| `host.shizuku.exec` | `command`, `timeout?` | `command` ≤ 4096 字符；默认 120 秒，钳制 1–1800 秒；输出上限约 400,000 字符（`truncated` 恒 `false`）；需 `contributes.shizuku` 并获授权 |
+| `host.shizuku.exec` | `command`, `timeout?`, `push?`, `pull?` | `command` ≤ 4096 字符；默认 120 秒，钳制 1–1800 秒；输出经临时文件 FD 回传，不再按字符数截断（`truncated` 恒 `false`）；需 `contributes.shizuku` 并获授权 |
+
+`host.shizuku.exec` 的 `push` / `pull` 支持工作区与宿主临时目录互传文件：
+
+- `push` 与 `pull` 每项为 `{path, name?}`：`push` 的 `path` 是工作区源文件，`pull` 的 `path` 是写回工作区后的目标路径；`name` 是宿主临时目录中的文件名，省略时取 `path` 的文件名，必须是不含 `/` 的单级文件名（不能是 `.` / `..`，也不能含 NUL），同组内不能重名。`path` 支持工作区路径、`~` 与 `data://`。
+- `push` / `pull` 各自最多 16 项；推送文件必须是普通文件且单个 ≤ 64 MiB。
+- 命令执行前宿主把 `push` 源文件复制到 `/data/local/tmp/aiverse-shizuku/<name>`；命令结束后把宿主临时目录中的 `pull` `<name>` 写回 `pull.path`（覆盖目标文件），最后清理临时文件。
+- 参数或文件名不合法、推送文件不存在或超限返回 `PARAM_INVALID`；搬运失败返回 `SHIZUKU_FAILED`（命令已执行但拉回失败时同样报此错）。
 
 ## SSH（2，需 `contributes.ssh`）
 
@@ -58,7 +65,7 @@
 
 `host.ports.forward` 接受官方形状 `{ port, localPort?, host? }`（`port` 为服务器侧目标端口 1–65535，默认 `host` 为 `127.0.0.1`，`localPort` 是期望的手机侧端口，实际以返回为准），兼容旧字段 `requestedPort` / `targetHost` / `targetPort`；返回 `{ id, localPort, remoteHost, remotePort, url, direct }`（`url = http://127.0.0.1:<localPort>`，`direct` 当前恒为 `false`），并附带旧字段 `requestedPort` / `targetHost` / `targetPort`。同一插件对同一 `host:port` 重复 `forward` 会复用已有映射。`host.ports.close` 用 `{ id }` 关闭（兼容旧字段 `port` / `requestedPort`）→ `{ closed }`；`host.ports.list` → 上述完整映射对象数组。仅绑定 `127.0.0.1`，进程退出时全部回收。
 
-## 聊天与会话 `host.chat.*`（22）
+## 聊天与会话 `host.chat.*`（23）
 
 全部限定当前工作区。
 
@@ -73,6 +80,7 @@
 | `editMessage` | `sessionId`, `messageId`, `text` | 编辑消息；`text` 非空且 ≤ 32000 字符；优先改排队消息（`queued: true`），否则编辑已落库的用户消息（`queued: false`，非 USER 角色报 `MESSAGE_NOT_EDITABLE`，找不到报 `MESSAGE_NOT_FOUND`）；返回 `{sessionId, messageId, queued, ok}` |
 | `sendFile` | `sessionId`, `path`, `name?`, `mimeType?`, `text?`, `channel?` | 按 `channel` 读取源文件并作为附件发送；文件不存在或不是文件报 `NOT_FOUND`，超过「发送文件大小上限」报 `TOO_LARGE`；返回 `{sessionId, messageId, fileName, path, sizeBytes, accepted}` |
 | `setDraft` | `sessionId?`, `text`, `append?`, `at?` | `at: "cursor"` 写入当前光标 / 选区；返回 `{sessionId?, accepted}` |
+| `getDraft` | `sessionId?` | 读取输入框文本草稿（不含附件），返回 `{sessionId, text}`；省略 `sessionId` 时取当前工作区最近选中的会话，不要求聊天页存活，无法解析会话返回 `SESSION_NOT_FOUND` |
 | `stop` / `openSession` | `sessionId` | 中止当前轮次 / 切换会话；返回 `{sessionId, accepted}` |
 | `getSession` | `sessionId` | 会话详情 |
 | `setModel` | `sessionId`, `providerId`, `model` | 切换会话模型 |
@@ -84,7 +92,7 @@
 | `resolveQuestion` | `sessionId`, `requestId`, `answers: [{question, selected: [...], customText?}]` | 回答问答卡；`customText` 去空白非空时 ≤ 2000 字符；无待答问题抛 `APPROVAL_NOT_FOUND` |
 | `resolvePlanApproval` | `sessionId`, `requestId`, `choice` | 计划确认 |
 
-`sendMessage` / `sendFile` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活（否则 `CHAT_UI_UNAVAILABLE`）；聊天页请求队列已满返回 `CHAT_BUSY`。`sendFile` 未传 `text` 时使用宿主默认的「已接收文件：<fileName>（<containerPath>）」文案。
+`sendMessage` / `sendFile` / `setDraft` / `stop` / `openSession` / `deleteSession` 需要聊天页存活（否则 `CHAT_UI_UNAVAILABLE`）；`getDraft` 直接读草稿存储，不要求聊天页存活。聊天页请求队列已满返回 `CHAT_BUSY`。`sendFile` 未传 `text` 时使用宿主默认的「已接收文件：<fileName>（<containerPath>）」文案。
 
 ## 模型句柄 `host.model.*`（7，需 `contributes.modelAccess`）
 
@@ -130,20 +138,27 @@
 
 SDK 导出 `sessions` 辅助对象（`upsert/remove/replaceAll/setLoading/setError/setThinking/requestQuestion/cancelQuestion`）与 `sessionSource`（`setMessages/pushEvent`）；`workspaces` 辅助对象对应下面的 `host.workspaces.*`（含 `setDefaultModel`）；`workflows.readAttachment` 对应下面的附件读取。
 
-## 系统能力（14）
+## 系统能力（16）
 
 | 方法 | 说明 |
 |---|---|
 | `host.clipboard.read` / `write` | 剪贴板文本：读返回 `{text}`（空或非文本为空串），写返回 `{ok}`；按 UTF-8 字节上限 1 MiB |
 | `host.share.text` / `image` / `file` | 系统分享：`text` ≤ 100000 字符；图片 / 文件支持当前可访问路径（工作区或本地文件，远程 SSH 路径会先复制到本地缓存），≤ 20 MiB |
 | `host.ui.openUrl` | 只用系统浏览器打开 http(s)，拿不到 Cookie |
+| `host.ui.openFile` | 用系统对应 App 打开文件；APK（`.apk` / `.apks` / `.xapk`）走系统安装器，返回 `{ok, install}`；路径规则同 `host.fs.*`，支持 `channel` |
+| `host.ui.pickFile` | 拉起系统文件选择器，返回 `{files:[{name, path, size, mimeType}]}`；选中文件复制到插件数据目录 `data://picked/` |
 | `host.webview.login` | 应用内登录页取 Cookie，见下 |
-| `host.app.info` | `{packageName, versionName, versionCode, sdkInt, languageTag, isForeground}` |
+| `host.app.info` | `{packageName, versionName, versionCode, pluginApi, sdkInt, languageTag, isForeground}` |
 | `host.app.isForeground` | 是否前台 |
 | `host.log` / `host.log.write` | 同一实现的两个名字：`level` 仅 `debug` / `info` / `warn` / `error`，`message` ≤ 2000 字符，`tag?` ≤ 64 字符，缺省 `plugin:<pluginId>`，返回 `{ok}` |
 | `host.notify` | 系统通知，按插件独立 tag（`plugin:<pluginId>[:key]`）；`title` ≤ 100、非空，`body` ≤ 1000，`key?` ≤ 64 且不能含控制字符；缺权限或通知关闭抛 `NOTIFICATION_PERMISSION_DENIED` / `NOTIFICATION_DISABLED`，成功返回 `{ok}` |
 | `host.tip` | 聊天内提示条：`title?` ≤ 80、`text` ≤ 500、`action.label` ≤ 24；同插件仅留最新一条，队列最多 3 条；`action.handler`（`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`）以 `ui.invoke` 回调（`{tipId, action:"primary"}`，10 秒超时），失败仅记录日志 |
 | `host.http.request` | 宿主代理 HTTP，见下 |
+
+### `host.ui.openFile` / `host.ui.pickFile`
+
+- **打开文件**：`path` 规则同 `host.fs.*`（远程路径按 `channel` 先复制本地副本）；`.apk` / `.apks` / `.xapk` 走系统安装器并返回 `install: true`，其余按 MIME 交给系统 App。文件不存在 / 不是文件 / 无法复制返回 `NOT_FOUND`；缺少安装未知应用权限时跳转系统设置并返回 `INSTALL_PERMISSION_REQUIRED`；无处理应用返回 `NO_ACTIVITY`；文件无法分享返回 `FILE_UNSHAREABLE`。
+- **文件选择器**：需要 App 处于前台（否则 `NO_ACTIVITY`）；`multiple` 默认 false，`mimeTypes` 默认 `["*/*"]`，最多 20 项、每项 ≤ 128 字符且不能含控制字符（否则 `PARAM_INVALID`）；选中文件复制到插件数据目录 `data://picked/`（最多 20 个，重名自动改名），返回的 `path` 可直接用于 `host.fs.*` / `host.ui.openFile`；用户取消返回空数组；同一时间只允许一个待处理请求（`FILE_PICKER_BUSY`），120 秒未选择返回 `FILE_PICKER_TIMEOUT`。
 
 ### `host.http.request`
 

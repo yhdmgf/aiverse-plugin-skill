@@ -1,4 +1,4 @@
-name: 插件技能检查
+name: CI
 
 on:
   push:

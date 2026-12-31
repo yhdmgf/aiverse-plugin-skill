@@ -160,7 +160,7 @@ node scripts/plugin_release.ts . --check
 1. Fork `yhdmgf/aiverseRules`，把 fork 的 `main` 同步到上游。
 2. 在 fork 建分支（如 `plugin/<id>-<version>`），只编辑 `index.json`：新增条目追加到 `plugins` 末尾，更新条目原位替换。
 3. **一个 PR 只能新增、更新或删除一个插件**——`validate_index.py` 的 `changed_plugins` 会数出涉及几个插件，> 1 直接报错「请拆分 PR」。
-4. 向 `main` 开 PR。CI `校验插件索引` 会校验 schema、PR 作者必须是源码仓库的个人所有者、Release 资产 `{id}_{version}.zip` 存在（≤ 16 MiB）、zip 根有 `plugin.json` 且 `id` / `version` / `publisher` / `repository` / 本地化 `name`、`description` 与索引一致。
+4. 向 `main` 开 PR。CI `Validate plugin index` 会校验 schema、PR 作者必须是源码仓库的个人所有者、Release 资产 `{id}_{version}.zip` 存在（≤ 16 MiB）、zip 根有 `plugin.json` 且 `id` / `version` / `publisher` / `repository` / 本地化 `name`、`description` 与索引一致。
 5. 校验失败时按 annotations 修：**报错信息带自己插件 id 前缀的才是要处理的**；上游原本就有的、别的插件的报错不归这次 PR 管，可以忽略。
 
 完整流程、令牌来源与自动化脚本见 [publish.md](publish.md)。

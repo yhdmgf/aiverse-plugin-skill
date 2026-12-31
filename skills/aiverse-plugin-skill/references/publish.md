@@ -39,7 +39,7 @@
 ## 三、发版：tag 触发工作流
 
 - 把插件目录推到仓库的 `<id>/` 下（Git Data API 一次提交多个文件；空仓库会建初始提交和 `main`）。
-- 打 tag `{id}/{version}` 并推送（如 `alice.echo/1.0.0`）→ 触发 `发布插件版本` 工作流 → 生成 Release，资产名 `{id}_{version}.zip`。
+- 打 tag `{id}/{version}` 并推送（如 `alice.echo/1.0.0`）→ 触发 `Release plugin` 工作流 → 生成 Release，资产名 `{id}_{version}.zip`。
 - 校验条件：**tag 的版本段必须等于 `plugin.json` 的 `version`**，不等工作流直接失败；资产必须是正式 Release（非 draft），名称为 `{id}_{version}.zip`，大小 ≤ 16 MiB（商店校验会下载它）。
 - 脚本的完成判断：`GET /releases/tags/{tag}` 非 draft 且资产列表里有 `{id}_{version}.zip`；超时给出 Actions 链接。
 - 已存在同名资产时跳过打 tag；改了代码要重新发布，必须先把 `plugin.json` 的 `version` 往上加。

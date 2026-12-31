@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AiVerse Plugin Skill — 一份写给 AI 的插件开发说明书</title>
+  <meta name="description" content="面向 AiVerse 的插件开发 Skill。覆盖清单声明、25 类贡献、35 个 Hook、113 个宿主方法、运行时协议与发布流水线，配套零依赖校验与发布工具。">
+  <meta name="theme-color" content="#101612">
+  <meta property="og:title" content="AiVerse Plugin Skill">
+  <meta property="og:description" content="写插件，先读这一份。面向 AiVerse 的插件开发 Skill。">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101612'/%3E%3Ctext x='32' y='45' font-size='38' font-family='serif' font-weight='900' font-style='italic' text-anchor='middle' fill='%23f3df72'%3EA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
+  <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@500;700;900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700&display=swap">
+  <script>document.documentElement.classList.add('js');</script>
+  <style>
+    :root {
+      --board: #101612;
+      --board-2: #151d18;
+      --chalk: #efebdf;
+      --chalk-dim: #bbb8ab;
+      --chalk-faint: #7f8479;
+      --chalk-yellow: #f3df72;
+      --chalk-green: #9fe0a4;
+      --chalk-pink: #f1a3a1;
+      --line: rgba(239, 235, 223, .11);
+      --line-strong: rgba(239, 235, 223, .22);
+      --font-display: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--board);
+      color: var(--chalk);
+      font-family: var(--font-display);
+      font-weight: 500;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(120% 80% at 50% 0%, rgba(243, 223, 114, .045), transparent 55%),
+        radial-gradient(100% 60% at 80% 100%, rgba(159, 224, 164, .035), transparent 60%);
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; }
+    ::selection { background: var(--chalk-yellow); color: var(--board); }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    .label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: .04em;
+      line-height: 1.5;
+    }
+    .rule { height: 1px; width: 100%; background: var(--line); }
+    .rule-v { width: 1px; background: var(--line); }
+
+    /* Fixed background grid, mirroring a board's ruled columns */
+    .grid-lines {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: .8;
+    }
+    .grid-lines > div {
+      margin: 0 auto;
+      max-width: 1440px;
+      height: 100%;
+      padding: 0 40px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .grid-lines span {
+      display: block;
+      height: 100%;
+      border-left: 1px solid rgba(239, 235, 223, .065);
+    }
+    .grid-lines span:last-child { border-right: 1px solid rgba(239, 235, 223, .065); }
+
+    .chalk-rough { filter: url(#chalk-rough); }
+    .chalk-soft { filter: url(#chalk-soft); }
+    .chalk-grain { filter: url(#chalk-grain); }
+    .chalk-outline {
+      color: transparent;
+      -webkit-text-stroke: 1px rgba(239, 235, 223, .75);
+      text-stroke: 1px rgba(239, 235, 223, .75);
+      filter: url(#chalk-soft);
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 10;
+      margin: 0 auto;
+      max-width: 1440px;
+      padding-left: 40px;
+      padding-right: 40px;
+    }
+
+    /* Reveal animation */
+    .js .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      filter: blur(5px);
+      transition: opacity .8s cubic-bezier(.22,.61,.36,1), transform .8s cubic-bezier(.22,.61,.36,1), filter .8s ease;
+      transition-delay: var(--delay, 0ms);
+    }
+    .js .reveal.in { opacity: 1; transform: none; filter: none; }
+    .js .reveal-lines > span {
+      display: inline-block;
+      opacity: 0;
+      filter: blur(4px);
+      transform: translateY(6px);
+      transition: opacity .55s ease, filter .55s ease, transform .55s ease;
+      transition-delay: calc(var(--i, 0) * 35ms);
+    }
+    .js .reveal-lines.in > span { opacity: 1; filter: none; transform: none; }
+
+    /* Top nav that slides in after the hero header */
+    .top-nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 50;
+      background: rgba(16, 22, 18, .88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      transform: translateY(-105%);
+      transition: transform .4s cubic-bezier(.22,.61,.36,1);
+    }
+    .top-nav.visible { transform: translateY(0); }
+    .top-nav .inner {
+      margin: 0 auto;
+      max-width: 1440px;
+      padding: 0 40px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      color: var(--chalk-faint);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 12px;
+      color: var(--chalk);
+    }
+    .brand .mark {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 30px;
+      line-height: 1;
+    }
+    .brand .sub { font-family: var(--font-mono); font-size: 11px; color: var(--chalk-faint); letter-spacing: .04em; }
+    .nav-links { display: flex; align-items: center; gap: 32px; }
+    .nav-links a, .nav-external a { transition: color .2s ease; }
+    .nav-links a:hover, .nav-external a:hover { color: var(--chalk); }
+    .nav-links .idx { color: rgba(243, 223, 114, .72); }
+    .nav-external { display: flex; align-items: center; gap: 24px; }
+    .nav-external.mobile-only { display: none; }
+
+    /* Hero */
+    .hero { position: relative; z-index: 10; }
+    .hero .wrap {
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+    }
+    .hero-head {
+      height: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      color: var(--chalk-faint);
+    }
+    .hero-head .brand .mark { font-size: 34px; }
+    .hero-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0 40px;
+      align-items: end;
+      padding-bottom: 40px;
+    }
+    .hero-title {
+      position: relative;
+      grid-column: span 7;
+    }
+    .fig-label {
+      position: absolute;
+      top: 0;
+      left: 4px;
+      z-index: 2;
+      color: var(--chalk-faint);
+    }
+    .hero-title h1 { margin: 28px 0 0; }
+    .giant-glyph-wrap {
+      position: relative;
+      display: inline-block;
+      transform-origin: left bottom;
+      opacity: 0;
+      filter: blur(18px);
+      transform: scale(1.04);
+      animation: glyph-in 1.45s cubic-bezier(.22,.61,.36,1) .12s both;
+      will-change: opacity, filter, transform;
+    }
+    @keyframes glyph-in {
+      0% { opacity: 0; filter: blur(18px); transform: scale(1.04); }
+      55% { opacity: .72; filter: blur(5px); }
+      100% { opacity: 1; filter: blur(0); transform: scale(1); }
+    }
+    .giant-glyph {
+      display: block;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: min(31vw, 460px);
+      line-height: .78;
+      letter-spacing: -.045em;
+      color: var(--chalk);
+      margin-left: -.045em;
+      padding-bottom: .04em;
+      user-select: none;
+      text-shadow: 0 0 1px rgba(239, 235, 223, .45);
+    }
+    .chalk-underline {
+      position: absolute;
+      left: 0;
+      bottom: -10px;
+      width: 100%;
+      height: 20px;
+      overflow: visible;
+      color: var(--chalk-yellow);
+      pointer-events: none;
+    }
+    .chalk-underline path {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      animation: draw 1.1s cubic-bezier(.22,.61,.36,1) 1.1s forwards;
+    }
+    .giant-glyph-wrap .chalk-underline path {
+      stroke-dasharray: 250;
+      stroke-dashoffset: 250;
+      animation-delay: 1.05s;
+    }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    .hero-note {
+      position: absolute;
+      right: -8px;
+      top: 18%;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: var(--chalk-yellow);
+    }
+    .hero-note .arrow {
+      width: 96px;
+      height: 48px;
+      margin-top: 24px;
+      color: var(--chalk-dim);
+      transform: scaleX(-1);
+      overflow: visible;
+    }
+    .hero-note .arrow path {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      animation: draw .9s ease 1.5s forwards;
+    }
+    .hero-note .big {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 38px;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .hero-copy { grid-column: 8 / span 5; padding-bottom: 64px; }
+    .hero-copy .tagline { color: var(--chalk-faint); }
+    .phonetic-row {
+      margin-top: 24px;
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .phonetic {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(38px, 4vw, 50px);
+      line-height: 1;
+      color: var(--chalk);
+    }
+    .part-of-speech { color: var(--chalk-dim); font-family: var(--font-mono); font-size: 12px; }
+    .defs {
+      list-style: none;
+      padding: 0;
+      margin: 32px 0 0;
+      display: grid;
+      gap: 20px;
+    }
+    .defs li {
+      display: flex;
+      gap: 16px;
+      font-size: 17px;
+      line-height: 1.75;
+    }
+    .defs .num {
+      flex: none;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 24px;
+      line-height: 1.25;
+      color: var(--chalk-yellow);
+    }
+    .defs strong { font-family: var(--font-display); font-weight: 900; color: var(--chalk); }
+    .defs span.txt { color: var(--chalk-dim); }
+    .example {
+      margin-top: 0;
+      font-size: 17px;
+      line-height: 1.8;
+      color: var(--chalk-dim);
+    }
+    .example .ex-label { color: var(--chalk-faint); margin-right: 12px; }
+    .circled {
+      position: relative;
+      display: inline-block;
+      margin: 0 4px;
+      font-family: var(--font-display);
+      font-weight: 900;
+      color: var(--chalk);
+    }
+    .circled svg {
+      position: absolute;
+      inset: -6px -6px;
+      width: calc(100% + 12px);
+      height: calc(100% + 12px);
+      overflow: visible;
+      color: var(--chalk-yellow);
+      pointer-events: none;
+    }
+    .hero-actions {
+      margin-top: 36px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 24px;
+    }
+    .btn-primary {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 28px;
+      color: var(--board);
+      cursor: pointer;
+      border: 0;
+      background: transparent;
+    }
+    .btn-primary::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--chalk);
+      transition: transform .3s ease;
+    }
+    .btn-primary:hover::before { transform: rotate(-1.2deg) scale(1.035); }
+    .btn-primary > * { position: relative; z-index: 1; }
+    .btn-primary .arrow { transition: transform .3s ease; }
+    .btn-primary:hover .arrow { transform: translateX(4px); }
+    .link-underline {
+      position: relative;
+      color: var(--chalk-dim);
+      transition: color .2s ease;
+    }
+    .link-underline::after {
+      content: "";
+      position: absolute;
+      left: 0; bottom: -6px;
+      width: 0; height: 1px;
+      background: var(--chalk);
+      transition: width .3s ease;
+    }
+    .link-underline:hover { color: var(--chalk); }
+    .link-underline:hover::after { width: 100%; }
+
+    .hero-meta { padding-top: 0; padding-bottom: 0; }
+    .hero-meta dl {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .hero-meta .cell {
+      position: relative;
+      padding: 24px 0;
+    }
+    .hero-meta .cell + .cell { padding-left: 24px; }
+    .hero-meta .cell + .cell::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 16px; bottom: 16px;
+      width: 1px;
+      background: var(--line);
+    }
+    .hero-meta dt { color: var(--chalk-faint); }
+    .hero-meta dd {
+      margin: 8px 0 0;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(28px, 3vw, 38px);
+      line-height: 1.1;
+      color: var(--chalk);
+    }
+
+    /* Huge marquee */
+    .marquee {
+      position: relative;
+      z-index: 10;
+      overflow: hidden;
+      padding: 24px 0;
+      margin: 32px 0;
+    }
+    .marquee-track {
+      display: flex;
+      width: max-content;
+      align-items: center;
+      animation: marquee 48s linear infinite;
+    }
+    .marquee:hover .marquee-track { animation-play-state: paused; }
+    .marquee-item { display: inline-flex; align-items: center; white-space: nowrap; }
+    .marquee-word {
+      padding: 0 32px;
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: clamp(72px, 9vw, 130px);
+      line-height: 1;
+    }
+    .marquee-star {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(34px, 4vw, 58px);
+      color: var(--chalk-yellow);
+    }
+    @keyframes marquee { to { transform: translateX(-50%); } }
+
+    /* Sections */
+    .section { padding-top: 128px; scroll-margin-top: 64px; }
+    .section-label {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: var(--chalk-faint);
+    }
+    .section-label .idx { color: var(--chalk-yellow); }
+    .section-label .name { color: var(--chalk-dim); }
+    .section-label .rule { flex: 1; }
+    .section-label .zh { letter-spacing: .3em; }
+
+    h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 900;
+      line-height: 1.14;
+      letter-spacing: -.02em;
+      color: var(--chalk);
+    }
+    .section-intro { color: var(--chalk-dim); font-size: 17px; line-height: 1.85; }
+
+    /* 01 Install */
+    .install-top {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 40px;
+    }
+    .install-top .copy { grid-column: span 5; }
+    .install-top h2 { font-size: clamp(40px, 5vw, 60px); }
+    .install-top .section-intro { margin: 24px 0 0; max-width: 420px; }
+    .install-stats {
+      grid-column: 7 / span 6;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      gap: 28px 48px;
+    }
+    .install-stats .stat-num {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(48px, 5.2vw, 72px);
+      line-height: 1;
+      color: var(--chalk);
+    }
+    .install-stats .stat-num.yellow { color: var(--chalk-yellow); }
+    .install-stats .stat-label { margin-top: 10px; color: var(--chalk-faint); }
+    .huge-copy-wrap { margin-top: 72px; position: relative; }
+    .huge-copy-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--chalk-faint);
+      margin-bottom: 10px;
+    }
+    .huge-copy-hint { opacity: 0; transform: translateY(4px); transition: all .3s ease; }
+    .huge-copy-wrap:hover .huge-copy-hint { opacity: 1; transform: none; }
+    .huge-copy {
+      display: inline-block;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      max-width: 100%;
+    }
+    .huge-copy .word {
+      display: block;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(44px, 8.6vw, 132px);
+      line-height: 1;
+      letter-spacing: -.035em;
+      color: var(--chalk);
+      white-space: nowrap;
+      transition: color .25s ease;
+    }
+    .huge-copy:hover .word { color: var(--chalk-yellow); }
+    .install-command-line {
+      margin-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      color: var(--chalk-dim);
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+    .install-command-line code {
+      padding: 10px 14px;
+      border: 1px dashed var(--line-strong);
+      background: rgba(239, 235, 223, .035);
+      color: var(--chalk);
+      border-radius: 2px;
+      overflow-wrap: anywhere;
+    }
+    .install-command-line .copy-chip {
+      padding: 9px 14px;
+      border: 1px solid var(--line-strong);
+      background: transparent;
+      color: var(--chalk-dim);
+      cursor: pointer;
+      transition: all .2s ease;
+    }
+    .install-command-line .copy-chip:hover { color: var(--chalk); border-color: var(--chalk); }
+    .install-meta {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .install-meta .cell {
+      position: relative;
+      padding: 24px 24px 24px 0;
+    }
+    .install-meta .cell::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 1px;
+      background: var(--line);
+    }
+    .install-meta .cell + .cell { padding-left: 24px; }
+    .install-meta .cell + .cell::after {
+      content: "";
+      position: absolute;
+      left: 0; top: 24px; bottom: 24px;
+      width: 1px;
+      background: var(--line);
+    }
+    .install-meta dt { color: var(--chalk-faint); }
+    .install-meta dd {
+      margin: 12px 0 0;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(36px, 4vw, 50px);
+      line-height: 1;
+      color: var(--chalk);
+    }
+    .coverage-bar {
+      margin-top: 16px;
+      height: 8px;
+      background: rgba(239, 235, 223, .1);
+      overflow: hidden;
+    }
+    .coverage-bar span {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: var(--chalk-yellow);
+      transition: width .8s cubic-bezier(.45,0,.25,1);
+    }
+    .install-meta.fill .coverage-bar span { width: 100%; }
+
+    /* 02 Scope */
+    .scope-grid {
+      margin-top: 72px;
+      display: grid;
+      grid-template-columns: 5fr 2fr 5fr;
+      align-items: end;
+      gap: 24px;
+    }
+    .big-number-wrap { position: relative; width: fit-content; }
+    .big-number {
+      display: block;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(120px, 20vw, 270px);
+      line-height: .8;
+      color: var(--chalk);
+      letter-spacing: -.04em;
+    }
+    .big-number.solo { color: var(--chalk-yellow); }
+    .big-number-wrap .scratch {
+      position: absolute;
+      inset: 8%;
+      width: 84%; height: 84%;
+      overflow: visible;
+      color: var(--chalk-pink);
+      pointer-events: none;
+    }
+    .big-number-wrap .ring {
+      position: absolute; left: -6%; top: -8%;
+      width: 112%; height: 116%;
+      overflow: visible; color: var(--chalk-yellow); pointer-events: none;
+    }
+    .big-number-label { margin-top: 24px; color: var(--chalk-faint); }
+    .big-number-label.yellow { color: var(--chalk-yellow); }
+    .scope-join {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-bottom: 84px;
+      color: var(--chalk-dim);
+    }
+    .scope-join .plus {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(64px, 6vw, 86px);
+      line-height: 1;
+      color: var(--chalk-yellow);
+    }
+    .scope-join .word { margin-top: 12px; color: var(--chalk-faint); }
+    .scope h3 {
+      margin: 96px 0 0;
+      max-width: 900px;
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: clamp(34px, 4.6vw, 58px);
+      line-height: 1.28;
+      color: var(--chalk);
+    }
+    .scope-stats {
+      margin: 80px 0 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .scope-stats .cell {
+      position: relative;
+      padding: 32px 24px 32px 0;
+    }
+    .scope-stats .cell::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 1px;
+      background: var(--line);
+    }
+    .scope-stats .cell + .cell { padding-left: 24px; }
+    .scope-stats .cell + .cell::after {
+      content: "";
+      position: absolute;
+      left: 0; top: 32px; bottom: 32px;
+      width: 1px;
+      background: var(--line);
+    }
+    .scope-stats dd {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(40px, 4.8vw, 62px);
+      line-height: 1;
+      color: var(--chalk);
+    }
+    .scope-stats dt { margin-top: 14px; color: var(--chalk-dim); }
+    .scope-stats dt .en { color: var(--chalk-faint); margin-left: 8px; }
+
+    /* 03 Features */
+    .features-grid {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 48px;
+    }
+    .features-aside { grid-column: span 4; }
+    .features-aside-inner { position: sticky; top: 112px; }
+    .features-aside h2 { font-size: clamp(48px, 6vw, 72px); }
+    .features-aside p { margin: 24px 0 0; max-width: 300px; color: var(--chalk-dim); font-size: 17px; line-height: 1.85; }
+    .big-08 {
+      margin-top: 40px;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(100px, 11vw, 160px);
+      line-height: 1;
+      color: transparent;
+      -webkit-text-stroke: 1px rgba(239, 235, 223, .5);
+      filter: url(#chalk-soft);
+    }
+    .feature-list {
+      grid-column: 5 / span 8;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .feature-item {
+      position: relative;
+      display: grid;
+      grid-template-columns: 56px 300px minmax(0, 1fr);
+      gap: 8px 24px;
+      align-items: baseline;
+      padding: 32px 0;
+    }
+    .feature-item::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 1px;
+      background: var(--line);
+    }
+    .feature-item::after {
+      content: "";
+      position: absolute;
+      left: 0; bottom: 0;
+      height: 1px; width: 100%;
+      background: rgba(243, 223, 114, .8);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform .5s cubic-bezier(.22,.61,.36,1);
+    }
+    .feature-item:hover::after { transform: scaleX(1); }
+    .feature-num {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 24px;
+      color: var(--chalk-faint);
+      transition: color .25s ease;
+    }
+    .feature-item:hover .feature-num { color: var(--chalk-yellow); }
+    .feature-title {
+      margin: 0;
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: clamp(22px, 2.2vw, 30px);
+      color: var(--chalk);
+      transition: transform .3s ease;
+    }
+    .feature-item:hover .feature-title { transform: translateX(8px); }
+    .feature-title .en { color: var(--chalk-faint); font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+    .feature-desc {
+      grid-column: 3;
+      margin: 0;
+      color: var(--chalk-dim);
+      font-size: 16px;
+      line-height: 1.8;
+      transition: color .25s ease;
+    }
+    .feature-item:hover .feature-desc { color: var(--chalk); }
+
+    /* 04 Workflow */
+    .workflow-grid {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 48px;
+    }
+    .workflow-nav { grid-column: span 3; }
+    .workflow-nav p { margin: 0; max-width: 260px; color: var(--chalk-dim); font-size: 17px; line-height: 1.85; }
+    .workflow-tabs { list-style: none; margin: 40px 0 0; padding: 0; }
+    .workflow-tab-btn {
+      position: relative;
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      padding: 16px 0;
+      background: transparent;
+      border: 0;
+      text-align: left;
+      cursor: pointer;
+      color: var(--chalk-faint);
+      transition: color .25s ease;
+    }
+    .workflow-tab-btn::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 1px;
+      background: var(--line);
+    }
+    .workflow-tab-btn .idx { font-family: var(--font-mono); font-size: 11px; }
+    .workflow-tab-btn .tab-name { font-family: var(--font-serif); font-style: italic; font-size: 30px; line-height: 1; }
+    .workflow-tab-btn .go { margin-left: auto; font-family: var(--font-serif); font-style: italic; font-size: 24px; color: var(--chalk-yellow); opacity: 0; transform: translateX(-6px); transition: all .25s ease; }
+    .workflow-tab-btn:hover { color: var(--chalk-dim); }
+    .workflow-tab-btn[aria-selected="true"] { color: var(--chalk); }
+    .workflow-tab-btn[aria-selected="true"] .go { opacity: 1; transform: none; }
+    .workflow-tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      left: 0; bottom: 0;
+      width: 100%; height: 1px;
+      background: rgba(243, 223, 114, .7);
+    }
+    .workflow-stage { grid-column: 5 / span 8; position: relative; min-height: 420px; }
+    .quote-mark {
+      position: absolute;
+      top: -64px; left: -16px;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 200px;
+      line-height: 1;
+      color: var(--chalk-yellow);
+      pointer-events: none;
+      filter: url(#chalk-rough);
+    }
+    .workflow-panel { display: none; padding-top: 40px; }
+    .workflow-panel.active { display: block; animation: panelIn .45s ease; }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(12px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+    .workflow-quote {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: clamp(24px, 2.3vw, 32px);
+      line-height: 1.75;
+      color: var(--chalk);
+    }
+    .workflow-quote code {
+      font-family: var(--font-mono);
+      font-size: .78em;
+      color: var(--chalk-yellow);
+      background: rgba(243, 223, 114, .08);
+      padding: 2px 6px;
+      border-radius: 2px;
+      overflow-wrap: anywhere;
+    }
+    .workflow-caption {
+      margin-top: 40px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .workflow-caption .big-step {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 48px;
+      line-height: 1;
+      color: var(--chalk);
+    }
+    .workflow-caption .caption-label { margin-top: 8px; color: var(--chalk-faint); }
+    .workflow-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+    .workflow-tags li, .chalk-box {
+      border: 1px dashed var(--line-strong);
+      background: rgba(239, 235, 223, .035);
+      padding: 8px 14px;
+      font-size: 13px;
+      color: var(--chalk-dim);
+    }
+
+    /* 05 Get started */
+    .start-section { padding-bottom: 48px; padding-top: 128px; }
+    .start-top {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 48px;
+      align-items: end;
+    }
+    .start-title {
+      grid-column: span 7;
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: clamp(72px, 11vw, 160px);
+      line-height: .96;
+      letter-spacing: -.03em;
+      color: var(--chalk);
+    }
+    .start-side { grid-column: span 5; padding-bottom: 24px; }
+    .quick-box { padding: 24px; font-family: var(--font-mono); font-size: 13px; color: var(--chalk-faint); }
+    .quick-box .box-title { margin-bottom: 14px; color: var(--chalk-faint); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    .quick-box .cmd-row {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      gap: 10px 12px;
+      align-items: baseline;
+      line-height: 1.7;
+    }
+    .quick-box .cmd-row span:last-child { color: var(--chalk); overflow-wrap: anywhere; }
+    .quick-box .cmd-row .hi { color: var(--chalk-yellow); }
+    .start-side .actions { margin-top: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+    .start-steps {
+      list-style: none;
+      margin: 96px 0 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .start-steps li {
+      position: relative;
+      padding: 32px 32px 32px 0;
+    }
+    .start-steps li::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 1px;
+      background: var(--line);
+    }
+    .start-steps li + li { padding-left: 32px; }
+    .start-steps li + li::after {
+      content: "";
+      position: absolute;
+      left: 0; top: 32px; bottom: 32px;
+      width: 1px;
+      background: var(--line);
+    }
+    .step-head { display: flex; align-items: baseline; gap: 16px; }
+    .step-num {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(52px, 5vw, 64px);
+      line-height: 1;
+      color: var(--chalk-yellow);
+    }
+    .step-title { font-family: var(--font-display); font-weight: 900; font-size: 24px; color: var(--chalk); }
+    .start-steps p { margin: 16px 0 0; color: var(--chalk-dim); font-size: 16px; line-height: 1.85; }
+
+    /* Footer */
+    .site-footer { padding-top: 40px; }
+    .footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 32px 0;
+      color: var(--chalk-faint);
+    }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 32px; }
+    .footer-links a { transition: color .2s ease; }
+    .footer-links a:hover { color: var(--chalk); }
+    .footer-word-wrap {
+      position: relative;
+      height: clamp(180px, 24vw, 340px);
+      overflow: hidden;
+    }
+    .footer-word {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translate(-50%, 30%);
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: min(40vw, 560px);
+      line-height: .8;
+      white-space: nowrap;
+      color: var(--chalk);
+      filter: url(#chalk-rough);
+      user-select: none;
+    }
+
+    /* Copy toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 32px;
+      z-index: 100;
+      transform: translate(-50%, 20px);
+      opacity: 0;
+      pointer-events: none;
+      background: var(--chalk);
+      color: var(--board);
+      padding: 12px 20px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      border-radius: 2px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, .35);
+      transition: all .3s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 1100px) {
+      .nav-links { gap: 20px; }
+      .hero-body { align-items: center; }
+      .hero-copy { padding-bottom: 32px; }
+      .hero-note { display: none; }
+      .feature-item { grid-template-columns: 48px 250px minmax(0, 1fr); gap: 8px 16px; }
+    }
+    @media (max-width: 900px) {
+      .wrap, .grid-lines > div, .top-nav .inner { padding-left: 24px; padding-right: 24px; }
+      .grid-lines > div { grid-template-columns: repeat(2, 1fr); }
+      .grid-lines span:nth-child(3), .grid-lines span:nth-child(4) { display: none; }
+      .nav-links { display: none; }
+      .nav-external.mobile-only { display: flex; }
+      .hero-head { height: 72px; }
+      .hero-head .nav-external { display: none; }
+      .hero-body { display: flex; flex-direction: column; align-items: stretch; gap: 24px; padding-top: 8px; padding-bottom: 32px; }
+      .hero-title { width: 100%; }
+      .fig-label { top: 0; }
+      .hero-title h1 { margin-top: 24px; }
+      .giant-glyph { font-size: 55vw; margin-left: -.045em; }
+      .hero-copy { padding-bottom: 0; }
+      .hero-meta dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero-meta .cell { padding: 18px 0; }
+      .hero-meta .cell:nth-child(3) { padding-left: 0; }
+      .hero-meta .cell:nth-child(3)::before { display: none; }
+      .hero-meta .cell:nth-child(n+3) { border-top: 1px solid var(--line); }
+      .install-top, .start-top { display: block; }
+      .install-stats { margin-top: 40px; }
+      .install-meta { grid-template-columns: 1fr; }
+      .install-meta .cell { padding: 24px 0; }
+      .install-meta .cell + .cell { padding-left: 0; }
+      .install-meta .cell + .cell::after { display: none; }
+      .scope-grid { grid-template-columns: 1fr 0.4fr 1fr; gap: 12px; }
+      .scope-join { padding-bottom: 48px; }
+      .scope-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .scope-stats .cell:nth-child(3) { padding-left: 0; }
+      .scope-stats .cell:nth-child(3)::after { display: none; }
+      .scope-stats .cell:nth-child(n+3) { padding-top: 28px; }
+      .features-grid { display: block; }
+      .features-aside-inner { position: static; }
+      .big-08 { display: none; }
+      .feature-list { margin-top: 40px; }
+      .feature-item { grid-template-columns: 48px 1fr; }
+      .feature-desc { grid-column: 2; }
+      .workflow-grid { display: block; }
+      .workflow-tabs { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 24px; margin-top: 32px; }
+      .workflow-stage { margin-top: 32px; min-height: 0; }
+      .quote-mark { left: -8px; top: -48px; font-size: 140px; }
+      .start-title { font-size: 24vw; }
+      .start-steps { grid-template-columns: 1fr; margin-top: 64px; }
+      .start-steps li { padding: 28px 0; }
+      .start-steps li + li { padding-left: 0; }
+      .start-steps li + li::after { display: none; }
+      .section { padding-top: 96px; }
+      .install-section .huge-copy .word { font-size: min(12vw, 84px); }
+    }
+    @media (max-width: 560px) {
+      .wrap, .grid-lines > div, .top-nav .inner { padding-left: 18px; padding-right: 18px; }
+      .top-nav .inner { height: 52px; }
+      .brand .sub { display: none; }
+      .brand .mark { font-size: 26px; }
+      .hero-head .brand .sub { display: none; }
+      .hero-copy .tagline { font-size: 11px; }
+      .defs li { font-size: 16px; gap: 12px; }
+      .defs .num { font-size: 21px; }
+      .example { font-size: 16px; }
+      .hero-meta dd { font-size: 26px; }
+      .hero-actions { gap: 16px; }
+      .btn-primary { padding: 14px 22px; }
+      .install-stats { gap: 20px 24px; }
+      .huge-copy-wrap { margin-top: 48px; }
+      .huge-copy-hint { display: none; }
+      .install-command-line { align-items: flex-start; flex-direction: column; }
+      .scope-grid { grid-template-columns: 1fr; gap: 32px; }
+      .scope-join { display: none; }
+      .big-number { font-size: 42vw; }
+      .big-number-label { margin-top: 18px; }
+      .scope h3 { margin-top: 56px; }
+      .scope-stats { margin-top: 48px; }
+      .feature-item { padding: 26px 0; }
+      .feature-desc { font-size: 15px; }
+      .workflow-tabs { grid-template-columns: 1fr; }
+      .workflow-quote { font-size: 22px; line-height: 1.7; }
+      .workflow-caption { align-items: flex-start; flex-direction: column; }
+      .start-steps p { font-size: 15px; }
+      .footer-bar { align-items: flex-start; flex-direction: column; padding: 24px 0; }
+      .footer-links { gap: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+      }
+      .js .reveal, .js .reveal-lines > span { opacity: 1 !important; transform: none !important; filter: none !important; }
+      .top-nav { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- SVG chalk filters -->
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <defs>
+      <filter id="chalk-rough" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="warp"></feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="warp" scale="3" xChannelSelector="R" yChannelSelector="G" result="rough"></feDisplacementMap>
+        <feTurbulence type="fractalNoise" baseFrequency="0.45 1.3" numOctaves="2" seed="3" result="grain"></feTurbulence>
+        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3.6 0 0 0 -0.85" result="holes"></feColorMatrix>
+        <feComposite in="rough" in2="holes" operator="in"></feComposite>
+      </filter>
+      <filter id="chalk-soft" x="-5%" y="-10%" width="110%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="5" result="warp"></feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="warp" scale="1.4" xChannelSelector="R" yChannelSelector="G" result="rough"></feDisplacementMap>
+        <feTurbulence type="fractalNoise" baseFrequency="1.8" numOctaves="1" seed="9" result="grain"></feTurbulence>
+        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.6 0 0 0 -0.55" result="holes"></feColorMatrix>
+        <feComposite in="rough" in2="holes" operator="in"></feComposite>
+      </filter>
+      <filter id="chalk-grain" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="11" result="grain"></feTurbulence>
+        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3 0 0 0 -0.7" result="holes"></feColorMatrix>
+        <feComposite in="SourceGraphic" in2="holes" operator="in"></feComposite>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Background vertical lines -->
+  <div class="grid-lines" aria-hidden="true">
+    <div><span></span><span></span><span></span><span></span></div>
+  </div>
+
+  <!-- Fixed nav, reveals after scrolling past hero header -->
+  <nav class="top-nav" id="topNav" aria-label="快捷导航">
+    <div class="inner label">
+      <a href="#top" class="brand">
+        <span class="mark">Skill</span>
+        <span class="sub">/ AiVerse Plugin</span>
+      </a>
+      <div class="nav-links">
+        <a href="#install"><span class="idx">(01)</span> 安装</a>
+        <a href="#scope"><span class="idx">(02)</span> 规模</a>
+        <a href="#features"><span class="idx">(03)</span> 特性</a>
+        <a href="#workflow"><span class="idx">(04)</span> 流程</a>
+      </div>
+      <div class="nav-external">
+        <a href="https://github.com/yhdmgf/aiverse-plugin-skill" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://www.aivapp.cn/advanced/plugin/" target="_blank" rel="noopener">文档 ↗</a>
+      </div>
+      <div class="nav-external mobile-only">
+        <a href="https://github.com/yhdmgf/aiverse-plugin-skill" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </div>
+  </nav>
+
+  <div id="top" class="hero">
+    <div class="wrap">
+      <header class="hero-head label">
+        <a href="#top" class="brand">
+          <span class="mark">Skill</span>
+          <span class="sub">/ AiVerse Plugin</span>
+        </a>
+        <nav class="nav-links" aria-label="页面导航">
+          <a href="#install"><span class="idx">(01)</span> 安装</a>
+          <a href="#scope"><span class="idx">(02)</span> 规模</a>
+          <a href="#features"><span class="idx">(03)</span> 特性</a>
+          <a href="#workflow"><span class="idx">(04)</span> 流程</a>
+        </nav>
+        <div class="nav-external">
+          <span style="display:inline-flex;align-items:center;gap:8px">
+            <span style="position:relative;display:inline-flex;width:8px;height:8px">
+              <span style="position:absolute;inset:0;border-radius:50%;background:rgba(159,224,164,.55);animation:ping 1.8s cubic-bezier(0,0,.2,1) infinite"></span>
+              <span style="position:relative;width:8px;height:8px;border-radius:50%;background:var(--chalk-green)"></span>
+            </span>
+            v0.5.2
+          </span>
+          <a href="https://github.com/yhdmgf/aiverse-plugin-skill" target="_blank" rel="noopener">GitHub ↗</a>
+          <a href="https://www.aivapp.cn/advanced/plugin/" target="_blank" rel="noopener">文档 ↗</a>
+        </div>
+      </header>
+
+      <div class="hero-body">
+        <div class="hero-title">
+          <div class="fig-label label">Fig. 01 — skill</div>
+          <h1>
+            <span class="sr-only">AiVerse Plugin Skill — 面向 AiVerse 的插件开发 Skill</span>
+            <span aria-hidden="true" class="giant-glyph-wrap"><span class="giant-glyph chalk-rough">skill</span><svg class="chalk-underline chalk-grain" viewBox="0 0 240 16" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <path d="M3 10 C 45 4, 85 13, 125 8 S 205 5, 237 9" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg></span>
+          </h1>
+          <div class="hero-note">
+            <svg class="arrow chalk-grain" viewBox="0 0 120 60" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <path d="M4 50 C 30 46, 70 40, 110 14" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path>
+              <path d="M90 10 L 111 13 L 104 33" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path>
+            </svg>
+            <span class="big">v0.5.2</span>
+          </div>
+        </div>
+
+        <div class="hero-copy">
+          <p class="tagline label">面向 AiVerse 的插件开发 Skill</p>
+          <div class="phonetic-row">
+            <span class="phonetic">[ skill ]</span>
+            <span class="part-of-speech">〔名〕 n.</span>
+          </div>
+          <ol class="defs">
+            <li class="reveal" style="--delay:80ms">
+              <span class="num">1</span>
+              <p style="margin:0"><strong>技能。</strong><span class="txt">一份 SKILL.md，把清单声明、运行时协议和发布流程全讲明白。</span></p>
+            </li>
+            <li class="reveal" style="--delay:160ms">
+              <span class="num">2</span>
+              <p style="margin:0"><strong>熟练。</strong><span class="txt">25 类贡献、35 个 Hook、113 个宿主方法，逐项对齐宿主实现。</span></p>
+            </li>
+            <li class="reveal" style="--delay:240ms">
+              <span class="num">3</span>
+              <p style="margin:0"><strong>可靠。</strong><span class="txt">内置清单校验与打包门禁，写错字段、漏授权、缺文件，安装前就拦下。</span></p>            </li>
+          </ol>
+          <div class="rule" style="margin:32px 0"></div>
+          <p class="example reveal" style="--delay:300ms">
+            <span class="ex-label label">例</span>用了这份 Skill 之后，写插件<span class="circled">顺手<svg class="chalk-grain" viewBox="0 0 200 80" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M38 10 C 90 -2, 182 4, 194 34 C 204 64, 122 80, 62 75 C 14 71, 1 50, 12 29 C 22 12, 64 5, 118 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path></svg></span>多了。
+          </p>
+          <div class="hero-actions reveal" style="--delay:360ms">
+            <a class="btn-primary label" href="#install">
+              <span>开始安装</span><span class="arrow">→</span>
+            </a>
+            <a class="link-underline label" href="https://github.com/yhdmgf/aiverse-plugin-skill" target="_blank" rel="noopener">查看源码 ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-meta reveal">
+        <div class="rule"></div>
+        <dl class="label">
+          <div class="cell"><dt>Version</dt><dd>v0.5.2</dd></div>
+          <div class="cell"><dt>Plugin API</dt><dd>1.1.0</dd></div>
+          <div class="cell"><dt>SDK</dt><dd>0.3.0</dd></div>
+          <div class="cell"><dt>Node.js</dt><dd>≥ 22.18</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <!-- Word marquee -->
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      <span class="marquee-item"><span class="marquee-word chalk-rough">清单</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">运行时</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-rough">页面桥</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">Hook</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-rough">主题包</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">调试桥</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-rough">工作流</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">发布</span><span class="marquee-star">✳</span></span>
+      <!-- duplicate for seamless loop -->
+      <span class="marquee-item"><span class="marquee-word chalk-rough">清单</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">运行时</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-rough">页面桥</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">Hook</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-rough">主题包</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">调试桥</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-rough">工作流</span><span class="marquee-star">✳</span></span>
+      <span class="marquee-item"><span class="marquee-word chalk-outline">发布</span><span class="marquee-star">✳</span></span>
+    </div>
+  </div>
+
+  <main>
+    <!-- (01) Install -->
+    <section id="install" class="section install-section">
+      <div class="wrap">
+        <div class="section-label label reveal">
+          <span class="idx">(01)</span>
+          <span class="name">Install</span>
+          <span class="rule"></span>
+          <span class="zh">安装</span>
+        </div>
+
+        <div class="install-top">
+          <div class="copy">
+            <h2 class="reveal-lines">
+              <span style="--i:0">一</span><span style="--i:1">条</span><span style="--i:2">命</span><span style="--i:3">令</span><span style="--i:4">，</span><br>
+              <span style="--i:5">全</span><span style="--i:6">部</span><span style="--i:7">搞</span><span style="--i:8">定</span><span style="--i:9">。</span>
+            </h2>
+            <p class="section-intro reveal">装进你的 AI 开发环境，从此清单字段、运行时协议、页面桥、Hook 与发布流程都有据可查。</p>
+          </div>
+          <div class="install-stats reveal">
+            <div>
+              <div class="stat-num">13</div>
+              <div class="stat-label label">参考文档 / references</div>
+            </div>
+            <div>
+              <div class="stat-num yellow">1</div>
+              <div class="stat-label label">零依赖脚本 / tool</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="huge-copy-wrap reveal">
+          <div class="huge-copy-label label">
+            <span>INSTALL →</span>
+            <span class="huge-copy-hint">点击复制命令 ↘</span>
+          </div>
+          <button class="huge-copy" type="button" data-copy="npx skills add yhdmgf/aiverse-plugin-skill -y -g" aria-label="复制安装命令">
+            <span class="word chalk-rough">npx skills add</span>
+          </button>
+          <div class="install-command-line">
+            <code>npx skills add yhdmgf/aiverse-plugin-skill -y -g</code>
+            <button class="copy-chip label" type="button" data-copy="npx skills add yhdmgf/aiverse-plugin-skill -y -g">复制</button>
+          </div>
+        </div>
+
+        <dl class="install-meta reveal" id="installMeta">
+          <div class="cell">
+            <dt class="label">License</dt>
+            <dd>GPL-3.0-only</dd>
+          </div>
+          <div class="cell">
+            <dt class="label">Dependencies</dt>
+            <dd>0 npm deps</dd>
+          </div>
+          <div class="cell">
+            <dt class="label">Coverage / 覆盖度</dt>
+            <dd>100%</dd>
+            <div class="coverage-bar" aria-hidden="true"><span></span></div>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- (02) Scope -->
+    <section id="scope" class="section scope">
+      <div class="wrap">
+        <div class="section-label label reveal">
+          <span class="idx">(02)</span>
+          <span class="name">Scope</span>
+          <span class="rule"></span>
+          <span class="zh">规模</span>
+        </div>
+
+        <div class="scope-grid">
+          <div class="reveal">
+            <div class="big-number-wrap">
+              <span class="big-number chalk-rough">25</span>
+              <svg class="scratch chalk-grain" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                <path d="M6 10 C 30 34, 66 70, 94 92" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+                <path d="M92 8 C 66 34, 34 66, 8 94" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+              </svg>
+            </div>
+            <div class="big-number-label label">类贡献 / Contributions · 25</div>
+          </div>
+          <div class="scope-join reveal" style="--delay:100ms">
+            <span class="plus">+</span>
+            <span class="word label">全部接口</span>
+          </div>
+          <div class="reveal" style="--delay:160ms">
+            <div class="big-number-wrap">
+              <span class="big-number chalk-rough">113</span>
+              <svg class="ring" viewBox="0 0 200 80" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                <path d="M38 10 C 90 -2, 182 4, 194 34 C 204 64, 122 80, 62 75 C 14 71, 1 50, 12 29 C 22 12, 64 5, 118 7" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path>
+              </svg>
+            </div>
+            <div class="big-number-label yellow label">个宿主方法 / Host methods · 113</div>
+          </div>
+        </div>
+
+        <h3 class="reveal">一份 Skill，把插件会碰到的每一处接口都讲明白。</h3>
+
+        <dl class="scope-stats reveal">
+          <div class="cell">
+            <dd>35</dd>
+            <dt class="label">个 Hook<span class="en">Hooks</span></dt>
+          </div>
+          <div class="cell">
+            <dd>14</dd>
+            <dt class="label">个槽位值<span class="en">Slots</span></dt>
+          </div>
+          <div class="cell">
+            <dd>13</dd>
+            <dt class="label">份参考文档<span class="en">References</span></dt>
+          </div>
+          <div class="cell">
+            <dd>1</dd>
+            <dt class="label">个零依赖脚本<span class="en">Tool</span></dt>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- (03) Features -->
+    <section id="features" class="section features">
+      <div class="wrap">
+        <div class="section-label label reveal">
+          <span class="idx">(03)</span>
+          <span class="name">Features</span>
+          <span class="rule"></span>
+          <span class="zh">特性</span>
+        </div>
+
+        <div class="features-grid">
+          <div class="features-aside">
+            <div class="features-aside-inner">
+              <h2 class="reveal-lines">
+                <span style="--i:0">八</span><span style="--i:1">个</span><br>
+                <span style="--i:2">理</span><span style="--i:3">由</span><span style="--i:4">。</span>
+              </h2>
+              <p class="reveal">为什么把插件开发交给这份 Skill —— 核心能力，一页看完。</p>
+              <div class="big-08" aria-hidden="true">08</div>
+            </div>
+          </div>
+
+          <ul class="feature-list">
+            <li class="feature-item reveal">
+              <span class="feature-num">01</span>
+              <h3 class="feature-title">清单全量校验<span class="en">Manifest</span></h3>
+              <p class="feature-desc">15 个顶层字段、25 类贡献、严格 semver 与 pluginApi 范围，写错字段、漏声明授权或引用缺失，安装前就拦下。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">02</span>
+              <h3 class="feature-title">协议逐项对齐<span class="en">Protocol</span></h3>
+              <p class="feature-desc">运行时 JSON-RPC 2.0 与二进制 IPC、7 种 invoke 下发方法、流式上传与 NDJSON 回退，全部按宿主实现整理。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">03</span>
+              <h3 class="feature-title">会话源与主题包<span class="en">Sessions</span></h3>
+              <p class="feature-desc">旧版 sessionSources 与新版 sessions 双协议、主题包 JSON 规格、glyphs 图形图标与槽位选择，边界与字段写清。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">04</span>
+              <h3 class="feature-title">执行后端与工作流<span class="en">Workflows</span></h3>
+              <p class="feature-desc">executionBackends、execStream / execHealth、终端与工作区，以及 SDK 异步生成器和全部附件读取。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">05</span>
+              <h3 class="feature-title">宿主 API 对照<span class="en">Host API</span></h3>
+              <p class="feature-desc">113 个宿主方法的参数、配额与权限耦合，按模块列好，不用再翻源码猜行为。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">06</span>
+              <h3 class="feature-title">本地调试桥<span class="en">Dev Bridge</span></h3>
+              <p class="feature-desc">status、invoke、logs、reload、page、test 一条命令调通，支持 hostMocks 临时覆盖与 fixture 测试。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">07</span>
+              <h3 class="feature-title">页面桥与槽位<span class="en">UI Bridge</span></h3>
+              <p class="feature-desc">/__aicode/aicode.js、CSP、14 个槽位值（13 个界面槽位 + backup.data 数据槽），Vue、vue-router 与 SDK UI 的接入方式写明。</p>
+            </li>
+            <li class="feature-item reveal">
+              <span class="feature-num">08</span>
+              <h3 class="feature-title">发布流水线<span class="en">Release</span></h3>
+              <p class="feature-desc">本地门禁 → 推源码 → Actions 发 Release 资产 → 向插件索引提 PR，一条顺下来的发布路径。</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- (04) Workflow -->
+    <section id="workflow" class="section workflow">
+      <div class="wrap">
+        <div class="section-label label reveal">
+          <span class="idx">(04)</span>
+          <span class="name">Workflow</span>
+          <span class="rule"></span>
+          <span class="zh">流程</span>
+        </div>
+
+        <div class="workflow-grid">
+          <div class="workflow-nav">
+            <p class="reveal">从想法到上架，四步走完。选一个阶段，看看这一步该做什么。</p>
+            <ol class="workflow-tabs" role="tablist" aria-label="开发流程">
+              <li role="presentation">
+                <button class="workflow-tab-btn" role="tab" id="wf-tab-1" aria-selected="true" aria-controls="wf-panel-1" data-tab="1">
+                  <span class="idx">01</span><span class="tab-name">定能力</span><span class="go">→</span>
+                </button>
+              </li>
+              <li role="presentation">
+                <button class="workflow-tab-btn" role="tab" id="wf-tab-2" aria-selected="false" aria-controls="wf-panel-2" data-tab="2" tabindex="-1">
+                  <span class="idx">02</span><span class="tab-name">写清单</span><span class="go">→</span>
+                </button>
+              </li>
+              <li role="presentation">
+                <button class="workflow-tab-btn" role="tab" id="wf-tab-3" aria-selected="false" aria-controls="wf-panel-3" data-tab="3" tabindex="-1">
+                  <span class="idx">03</span><span class="tab-name">本地门禁</span><span class="go">→</span>
+                </button>
+              </li>
+              <li role="presentation">
+                <button class="workflow-tab-btn" role="tab" id="wf-tab-4" aria-selected="false" aria-controls="wf-panel-4" data-tab="4" tabindex="-1">
+                  <span class="idx">04</span><span class="tab-name">侧载发布</span><span class="go">→</span>
+                </button>
+              </li>
+            </ol>
+          </div>
+
+          <div class="workflow-stage">
+            <span class="quote-mark" aria-hidden="true">“</span>
+            <div class="workflow-panel active" id="wf-panel-1" role="tabpanel" aria-labelledby="wf-tab-1">
+              <blockquote class="workflow-quote">先决定用 <code>Skill</code>、<code>工具</code>、<code>页面</code> 还是 <code>Hook</code>，避免为了一个按钮引入常驻进程。</blockquote>
+              <div class="workflow-caption">
+                <div><div class="big-step">01</div><div class="caption-label label">定能力 · Choose capability</div></div>
+                <ul class="workflow-tags"><li>Skill</li><li>Tool</li><li>Page</li><li>Hook</li></ul>
+              </div>
+            </div>
+            <div class="workflow-panel" id="wf-panel-2" role="tabpanel" aria-labelledby="wf-tab-2">
+              <blockquote class="workflow-quote">从最小 <code>plugin.json</code> 起步，<code>pluginApi</code> 写 <code>^1.1.0</code>；运行时从单文件入口加 <code>handlers</code> 表开始。</blockquote>
+              <div class="workflow-caption">
+                <div><div class="big-step">02</div><div class="caption-label label">写清单 · Write the manifest</div></div>
+                <ul class="workflow-tags"><li>plugin.json</li><li>pluginApi ^1.1.0</li><li>handlers</li></ul>
+              </div>
+            </div>
+            <div class="workflow-panel" id="wf-panel-3" role="tabpanel" aria-labelledby="wf-tab-3">
+              <blockquote class="workflow-quote">跑一次 <code>node skills/aiverse-plugin-skill/scripts/plugin_release.ts ./my-plugin --check</code>，一次检查清单字段、引用文件、包结构、重名、大小和商店索引预检。</blockquote>
+              <div class="workflow-caption">
+                <div><div class="big-step">03</div><div class="caption-label label">本地门禁 · Check before ship</div></div>
+                <ul class="workflow-tags"><li>--check</li><li>清单校验</li><li>包审计</li><li>索引预检</li></ul>
+              </div>
+            </div>
+            <div class="workflow-panel" id="wf-panel-4" role="tabpanel" aria-labelledby="wf-tab-4">
+              <blockquote class="workflow-quote">项目放到 <code>~/.aiverse/plugin-dev/&lt;dir&gt;/</code>，在插件页「开发中」打开开关启用；跑通后去掉 <code>--check</code> 走完整发布流水线。</blockquote>
+              <div class="workflow-caption">
+                <div><div class="big-step">04</div><div class="caption-label label">侧载发布 · Sideload &amp; release</div></div>
+                <ul class="workflow-tags"><li>dev- 前缀</li><li>热更新</li><li>Release</li><li>索引 PR</li></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- (05) Get started -->
+    <section id="start" class="section start-section">
+      <div class="wrap">
+        <div class="section-label label reveal">
+          <span class="idx">(05)</span>
+          <span class="name">Get started</span>
+          <span class="rule"></span>
+          <span class="zh">开始使用</span>
+        </div>
+
+        <div class="start-top">
+          <h2 class="start-title reveal-lines">
+            <span style="--i:0">三</span><span style="--i:1">步</span><span style="--i:2">，</span><br>
+            <span style="--i:3">开</span><span style="--i:4">工</span><span style="--i:5">。</span>
+          </h2>
+          <div class="start-side reveal">
+            <div class="chalk-box quick-box">
+              <div class="box-title">Quick start</div>
+              <div class="cmd-row"><span>Install</span><span>npx skills add yhdmgf/aiverse-plugin-skill -y -g</span></div>
+              <div class="cmd-row"><span>Check</span><span>node skills/aiverse-plugin-skill/scripts/plugin_release.ts <span class="hi">./my-plugin --check</span></span></div>
+            </div>
+            <div class="actions">
+              <button class="btn-primary label" type="button" data-copy="npx skills add yhdmgf/aiverse-plugin-skill -y -g">
+                <span>复制安装命令</span><span class="arrow">→</span>
+              </button>
+              <a class="link-underline label" href="https://www.aivapp.cn/advanced/plugin/quick-start" target="_blank" rel="noopener">查看快速开始 ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <ol class="start-steps">
+          <li class="reveal">
+            <div class="step-head"><span class="step-num">1</span><span class="step-title">安装 Skill</span></div>
+            <p>一条命令装进全局 Skill 目录，让 AI 直接读到完整的 AiVerse 插件开发规范。</p>
+          </li>
+          <li class="reveal" style="--delay:100ms">
+            <div class="step-head"><span class="step-num">2</span><span class="step-title">交给 AI</span></div>
+            <p>说清插件要做什么，AI 按 SKILL.md 选能力、写 plugin.json 与运行时。</p>
+          </li>
+          <li class="reveal" style="--delay:200ms">
+            <div class="step-head"><span class="step-num">3</span><span class="step-title">门禁发布</span></div>
+            <p>本地 <code>--check</code> 通过后侧载调试，再走完整发布流水线进入插件商店索引。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="rule"></div>
+      <div class="footer-bar label">
+        <span>为 AiVerse 插件开发者整理</span>
+        <div class="footer-links">
+          <a href="https://github.com/yhdmgf/aiverse-plugin-skill" target="_blank" rel="noopener">GitHub ↗</a>
+          <a href="https://www.aivapp.cn/advanced/plugin/" target="_blank" rel="noopener">插件文档 ↗</a>
+          <a href="https://github.com/yhdmgf/aiverseRules" target="_blank" rel="noopener">插件索引 ↗</a>
+          <a href="#top">回到顶部 ↑</a>
+        </div>
+        <span>© <span id="year">2026</span> AiVerse Plugin Skill · GPL-3.0</span>
+      </div>
+    </div>
+    <div class="footer-word-wrap" aria-hidden="true">
+      <div class="footer-word">Skill</div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">已复制到剪贴板</div>
+
+  <script>
+    (function () {
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      // Reveal on scroll
+      var revealEls = document.querySelectorAll('.reveal, .reveal-lines');
+      if ('IntersectionObserver' in window && !reduceMotion) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('in');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+        revealEls.forEach(function (el) { io.observe(el); });
+      } else {
+        revealEls.forEach(function (el) { el.classList.add('in'); });
+      }
+
+      // Top nav appears after scrolling past hero header
+      var topNav = document.getElementById('topNav');
+      function updateNav() {
+        if (window.scrollY > 96) topNav.classList.add('visible');
+        else topNav.classList.remove('visible');
+      }
+      window.addEventListener('scroll', updateNav, { passive: true });
+      updateNav();
+
+      // Copy to clipboard
+      var toast = document.getElementById('toast');
+      var toastTimer = null;
+      function showToast(msg) {
+        toast.textContent = msg || '已复制到剪贴板';
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
+      }
+      function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+      document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var text = btn.getAttribute('data-copy');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              showToast('已复制：' + text);
+            }, function () {
+              fallbackCopy(text);
+              showToast('已复制：' + text);
+            });
+          } else {
+            fallbackCopy(text);
+            showToast('已复制：' + text);
+          }
+        });
+      });
+
+      // Workflow tabs
+      var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.workflow-tab-btn'));
+      var tabPanels = Array.prototype.slice.call(document.querySelectorAll('.workflow-panel'));
+      function activateTab(index) {
+        tabButtons.forEach(function (btn, i) {
+          var active = i === index;
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+          btn.tabIndex = active ? 0 : -1;
+        });
+        tabPanels.forEach(function (panel, i) {
+          panel.classList.toggle('active', i === index);
+        });
+      }
+      tabButtons.forEach(function (btn, i) {
+        btn.addEventListener('click', function () { activateTab(i); });
+        btn.addEventListener('keydown', function (ev) {
+          var next = null;
+          if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = (i + 1) % tabButtons.length;
+          if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') next = (i - 1 + tabButtons.length) % tabButtons.length;
+          if (ev.key === 'Home') next = 0;
+          if (ev.key === 'End') next = tabButtons.length - 1;
+          if (next !== null) {
+            ev.preventDefault();
+            activateTab(next);
+            tabButtons[next].focus();
+          }
+        });
+      });
+
+      // Coverage bar fills from left to right once the bar itself is well in view
+      var installMeta = document.getElementById('installMeta');
+      var bar = installMeta && installMeta.querySelector('.coverage-bar');
+      if (bar) {
+        var num = bar.previousElementSibling;
+        var fill = function () {
+          installMeta.classList.add('fill');
+          if (reduceMotion) return;
+          var start = null;
+          num.textContent = '0%';
+          requestAnimationFrame(function step(t) {
+            if (start === null) start = t;
+            var p = Math.min((t - start) / 800, 1);
+            num.textContent = Math.round(p * 100) + '%';
+            if (p < 1) requestAnimationFrame(step);
+          });
+        };
+        if ('IntersectionObserver' in window && !reduceMotion) {
+          var metaIo = new IntersectionObserver(function (entries) {
+            if (entries[0].isIntersecting) {
+              metaIo.disconnect();
+              setTimeout(fill, 100);
+            }
+          }, { threshold: 1, rootMargin: '0px 0px -15% 0px' });
+          metaIo.observe(bar);
+        } else {
+          fill();
+        }
+      }
+
+      // Footer year
+      var year = document.getElementById('year');
+      if (year) year.textContent = String(new Date().getFullYear());
+    })();
+  </script>
+  <style>
+    @keyframes ping {
+      75%, 100% { transform: scale(2); opacity: 0; }
+    }
+  </style>
+</body>
+</html>

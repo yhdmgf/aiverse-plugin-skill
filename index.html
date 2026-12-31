@@ -206,29 +206,47 @@
     }
     .fig-label {
       position: absolute;
-      top: 32px;
+      top: 0;
       left: 4px;
       z-index: 2;
       color: var(--chalk-faint);
     }
+    .hero-title h1 { margin: 28px 0 0; }
+    .giant-glyph-wrap {
+      position: relative;
+      display: inline-block;
+      transform-origin: left bottom;
+      opacity: 0;
+      filter: blur(18px);
+      transform: scale(1.04);
+      animation: glyph-in 1.45s cubic-bezier(.22,.61,.36,1) .12s both;
+      will-change: opacity, filter, transform;
+    }
+    @keyframes glyph-in {
+      0% { opacity: 0; filter: blur(18px); transform: scale(1.04); }
+      55% { opacity: .72; filter: blur(5px); }
+      100% { opacity: 1; filter: blur(0); transform: scale(1); }
+    }
     .giant-glyph {
       display: block;
-      font-family: var(--font-display);
-      font-weight: 900;
-      font-size: min(42vw, 600px);
-      line-height: .86;
-      letter-spacing: -.04em;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: min(31vw, 460px);
+      line-height: .78;
+      letter-spacing: -.045em;
       color: var(--chalk);
-      margin-left: -4px;
+      margin-left: -.045em;
+      padding-bottom: .04em;
       user-select: none;
       text-shadow: 0 0 1px rgba(239, 235, 223, .45);
     }
     .chalk-underline {
       position: absolute;
-      left: 4%;
-      bottom: -20px;
-      width: 88%;
-      height: 24px;
+      left: 0;
+      bottom: -10px;
+      width: 100%;
+      height: 20px;
       overflow: visible;
       color: var(--chalk-yellow);
       pointer-events: none;
@@ -237,6 +255,11 @@
       stroke-dasharray: 1;
       stroke-dashoffset: 1;
       animation: draw 1.1s cubic-bezier(.22,.61,.36,1) 1.1s forwards;
+    }
+    .giant-glyph-wrap .chalk-underline path {
+      stroke-dasharray: 250;
+      stroke-dashoffset: 250;
+      animation-delay: 1.05s;
     }
     @keyframes draw { to { stroke-dashoffset: 0; } }
     .hero-note {
@@ -1006,8 +1029,9 @@
       .hero-head .nav-external { display: none; }
       .hero-body { display: flex; flex-direction: column; align-items: stretch; gap: 24px; padding-top: 8px; padding-bottom: 32px; }
       .hero-title { width: 100%; }
-      .fig-label { top: 12px; }
-      .giant-glyph { font-size: 78vw; margin-left: -8px; }
+      .fig-label { top: 0; }
+      .hero-title h1 { margin-top: 24px; }
+      .giant-glyph { font-size: 55vw; margin-left: -.045em; }
       .hero-copy { padding-bottom: 0; }
       .hero-meta dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .hero-meta .cell { padding: 18px 0; }
@@ -1170,14 +1194,13 @@
 
       <div class="hero-body">
         <div class="hero-title">
-          <div class="fig-label label">Fig. 01 — 字</div>
+          <div class="fig-label label">Fig. 01 — skill</div>
           <h1>
             <span class="sr-only">AiVerse Plugin Skill — 面向 AiVerse 的插件开发 Skill</span>
-            <span aria-hidden="true" class="giant-glyph chalk-rough">全</span>
+            <span aria-hidden="true" class="giant-glyph-wrap"><span class="giant-glyph chalk-rough">skill</span><svg class="chalk-underline chalk-grain" viewBox="0 0 240 16" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <path d="M3 10 C 45 4, 85 13, 125 8 S 205 5, 237 9" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg></span>
           </h1>
-          <svg class="chalk-underline chalk-grain" viewBox="0 0 240 16" preserveAspectRatio="none" fill="none" aria-hidden="true">
-            <path d="M3 10 C 45 4, 85 13, 125 8 S 205 5, 237 9" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path>
-          </svg>
           <div class="hero-note">
             <svg class="arrow chalk-grain" viewBox="0 0 120 60" preserveAspectRatio="none" fill="none" aria-hidden="true">
               <path d="M4 50 C 30 46, 70 40, 110 14" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path>
@@ -1190,26 +1213,25 @@
         <div class="hero-copy">
           <p class="tagline label">面向 AiVerse 的插件开发 Skill</p>
           <div class="phonetic-row">
-            <span class="phonetic">[ quán ]</span>
-            <span class="part-of-speech">〔形〕 adj.</span>
+            <span class="phonetic">[ skɪl ]</span>
+            <span class="part-of-speech">〔名〕 n.</span>
           </div>
           <ol class="defs">
             <li class="reveal" style="--delay:80ms">
               <span class="num">1</span>
-              <p style="margin:0"><strong>完整。</strong><span class="txt">一份 SKILL.md，从清单声明、运行时协议到发布流水线全读完。</span></p>
+              <p style="margin:0"><strong>技能。</strong><span class="txt">一份 SKILL.md，把清单声明、运行时协议和发布流程全讲明白。</span></p>
             </li>
             <li class="reveal" style="--delay:160ms">
               <span class="num">2</span>
-              <p style="margin:0"><strong>准确。</strong><span class="txt">25 类贡献、35 个 Hook、113 个宿主方法，逐项对齐宿主实现。</span></p>
+              <p style="margin:0"><strong>熟练。</strong><span class="txt">25 类贡献、35 个 Hook、113 个宿主方法，逐项对齐宿主实现。</span></p>
             </li>
             <li class="reveal" style="--delay:240ms">
               <span class="num">3</span>
-              <p style="margin:0"><strong>稳妥。</strong><span class="txt">内置清单校验与打包门禁，写错字段、漏授权、缺文件，安装前就拦下。</span></p>
-            </li>
+              <p style="margin:0"><strong>可靠。</strong><span class="txt">内置清单校验与打包门禁，写错字段、漏授权、缺文件，安装前就拦下。</span></p>            </li>
           </ol>
           <div class="rule" style="margin:32px 0"></div>
           <p class="example reveal" style="--delay:300ms">
-            <span class="ex-label label">例</span>用了这份 Skill 之后，写插件<span class="circled">全<svg class="chalk-grain" viewBox="0 0 200 80" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M38 10 C 90 -2, 182 4, 194 34 C 204 64, 122 80, 62 75 C 14 71, 1 50, 12 29 C 22 12, 64 5, 118 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path></svg></span>明白了。
+            <span class="ex-label label">例</span>用了这份 Skill 之后，写插件<span class="circled">顺手<svg class="chalk-grain" viewBox="0 0 200 80" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M38 10 C 90 -2, 182 4, 194 34 C 204 64, 122 80, 62 75 C 14 71, 1 50, 12 29 C 22 12, 64 5, 118 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pathLength="1"></path></svg></span>多了。
           </p>
           <div class="hero-actions reveal" style="--delay:360ms">
             <a class="btn-primary label" href="#install">

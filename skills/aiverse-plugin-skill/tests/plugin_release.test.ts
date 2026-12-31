@@ -300,7 +300,7 @@ test("脚手架模板：包含工作流与打包脚本，工作流按 tag 发 Re
 		".gitignore",
 	]);
 	const workflow = Buffer.from(scaffold[0].content).toString("utf8");
-	assert.match(workflow, /name: Release plugin/);
+	assert.match(workflow, /name: 发布插件版本/);
 	assert.match(workflow, /tags:\s*\n\s*- '\*\/\*'/);
 	assert.match(workflow, /scripts\/package_plugin\.py/);
 	assert.match(workflow, /action-gh-release@v2/);

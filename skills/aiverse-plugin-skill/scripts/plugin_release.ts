@@ -4120,7 +4120,7 @@ export function gitBlobSha(content: Buffer): string {
 	return createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
 }
 
-export const RELEASE_WORKFLOW_TEMPLATE = `name: Release plugin
+export const RELEASE_WORKFLOW_TEMPLATE = `name: 发布插件版本
 
 # 发一次版本：改插件目录里 plugin.json 的 version → 打 tag 推上来，
 # tag 形如 aiverse.example/1.0.1（插件目录名或插件 id / 版本），第三段必须和 plugin.json 一致。
@@ -4671,7 +4671,7 @@ export async function runPublish(options: PublishOptions): Promise<PublishReport
 					return fail({
 						code: "RELEASE_TIMEOUT",
 						message: `等待 Release 资产 ${assetName} 超时`,
-						hint: `到 https://github.com/${owner}/${repo}/actions 查看 Release plugin 工作流：tag 版本必须等于 plugin.json 的 version，且仓库已包含 .github/workflows/release-plugin.yml`,
+						hint: `到 https://github.com/${owner}/${repo}/actions 查看发布插件版本工作流：tag 版本必须等于 plugin.json 的 version，且仓库已包含 .github/workflows/release-plugin.yml`,
 					});
 				}
 				steps.push({ name: "release", status: "ok", detail: `Release 资产 ${assetName}（${asset.size} 字节）` });

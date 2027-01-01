@@ -1,5 +1,7 @@
 * text=auto eol=lf
 
+*.html linguist-detectable=false
+
 *.png binary
 *.jpg binary
 *.jpeg binary

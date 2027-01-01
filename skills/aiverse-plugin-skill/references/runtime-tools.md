@@ -217,7 +217,7 @@ definePlugin({
 | `Container` | 支持 `style`、`cornerRadius`、`gap`、`padding` / `margin`、`border`（`false` 不描边；语义色或 `#RRGGBB` 覆盖边框色；缺省按样式），`bleed` |
 | `Badge` | `text`、`style`、`icon`、`size`（文字与图标字号，sp，缺省 11）、`border`（缺省 `true`；`false` 只留底色） |
 | `FactSet` | `facts: [{title, value}]`、`size`（缺省 12）、`gap`（行距，dp，缺省 4） |
-| `Image` | 内置 `icon` 查全量 296 个内置图标（Feather 286 个 + Lucide 补充 10 个，不区分大小写、`_` / `-`，如 `bar-chart-2`、`help-circle`、`pin`、`sparkles`、`octagon-alert`）；自定义图标用 `path`（SVG path 的 `d`）+ `viewBox`（边长或 `"0 0 w h"`），`size` 以长边为准等比缩放，填充色由 `color` 决定 |
+| `Image` | 内置 `icon` 查全量 297 个内置图标（Feather 286 个 + Lucide 补充 11 个，不区分大小写、`_` / `-`，如 `bar-chart-2`、`help-circle`、`pin`、`sparkles`、`octagon-alert`、`wand-sparkles`）；自定义图标用 `path`（SVG path 的 `d`）+ `viewBox`（边长或 `"0 0 w h"`），`size` 以长边为准等比缩放，填充色由 `color` 决定 |
 | `Divider` | `spacing`：`None` / `Small` / `Medium` / `Large` |
 | `ProgressBar` / `Metric` / `StatusDot` / `ActionButton` / `Input.*` | 见官方自定义面板文档；`Input.*` 的值随同卡片内 `submit` 以 `formValues[id]` 回到 handler |
 

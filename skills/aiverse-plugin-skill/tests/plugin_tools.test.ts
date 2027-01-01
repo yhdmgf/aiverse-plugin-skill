@@ -563,6 +563,7 @@ test("themes：glyphs 接受归一化内置图形名（Feather + Lucide 补充�
 				Trash2: { file: "assets/trash.png" },
 				OctagonAlert: { darkColor: "#445566" },
 				PinOff: { lightColor: "#778899" },
+				WandSparkles: { lightColor: "#AABBCC" },
 				"*": { lightColor: "#112233" },
 			},
 		}),

@@ -3032,7 +3032,7 @@ const FEATHER_ICON_NAMES = new Set([
 
 const LUCIDE_SUPPLEMENT_ICON_NAMES = new Set([
 	"atom", "badge-check", "clipboard-paste", "construction", "lightbulb",
-	"megaphone", "octagon-alert", "pin", "pin-off", "sparkles",
+	"megaphone", "octagon-alert", "pin", "pin-off", "sparkles", "wand-sparkles",
 ]);
 
 const THEME_GLYPH_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
